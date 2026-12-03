@@ -16,7 +16,7 @@ dependencies {
     implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.14")
     implementation("org.beryx.jlink:org.beryx.jlink.gradle.plugin:4.1.1")
     implementation("org.javamodularity:moduleplugin:2.1.0")
-    implementation("com.diffplug.spotless:spotless-plugin-gradle:8.10.4")
+    implementation("com.diffplug.spotless:spotless-plugin-gradle:8.12.0")
     implementation("com.github.vlsi.gradle:license-gather-plugin:4.0.0")
     implementation("io.micronaut.gradle:micronaut-gradle-plugin:5.0.2")
     implementation("io.github.gradle-nexus:publish-plugin:2.0.0")
