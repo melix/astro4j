@@ -13,7 +13,7 @@ repositories {
 dependencies {
     implementation("org.openjfx:javafx-plugin:0.1.0")
     implementation("org.nosphere.apache:creadur-rat-gradle:0.11.0")
-    implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.14")
+    implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")
     implementation("org.beryx.jlink:org.beryx.jlink.gradle.plugin:4.1.1")
     implementation("org.javamodularity:moduleplugin:2.1.0")
     implementation("com.diffplug.spotless:spotless-plugin-gradle:8.10.4")
