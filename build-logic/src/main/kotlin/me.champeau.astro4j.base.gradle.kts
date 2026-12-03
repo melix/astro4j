@@ -27,7 +27,7 @@ repositories {
 }
 
 dependencies {
-    testImplementation("org.spockframework:spock-core:2.4-groovy-5.0")
+    testImplementation("org.spockframework:spock-core:2.5-groovy-6.0")
     testImplementation("org.apache.groovy:groovy:5.0.8")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
