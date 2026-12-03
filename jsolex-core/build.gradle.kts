@@ -6,7 +6,7 @@ import java.util.*
 plugins {
     id("me.champeau.astro4j.library")
     id("me.champeau.astro4j.congocc")
-    id("me.champeau.jmh") version "0.7.3"
+    id("me.champeau.jmh") version "0.7.4"
 }
 
 description = "Shared library for spectroheliographic video file processing"
