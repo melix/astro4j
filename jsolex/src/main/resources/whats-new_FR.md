@@ -1,5 +1,9 @@
 # Bienvenue dans JSol'Ex {{version}} !
 
+## Nouveautés de la version 6.0.1
+
+- Correction de la fonction de script `ellipse_fit` qui échouait lorsque le disque solaire n'était pas trouvé.
+
 ## Nouveautés de la version 6.0.0
 
 - [Une prise en main simplifiée](#une-prise-en-main-simplifiée)

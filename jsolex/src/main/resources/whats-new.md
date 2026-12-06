@@ -1,5 +1,9 @@
 # Welcome to JSol'Ex {{version}}!
 
+## What's New in Version 6.0.1
+
+- Fixed the `ellipse_fit` scripting function failing when the solar disk cannot be found.
+
 ## What's New in Version 6.0.0
 
 - [Easier Getting Started](#easier-getting-started)

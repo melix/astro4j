@@ -45,7 +45,10 @@ public class EllipseFit extends AbstractFunctionImpl {
         var rgb = (RGBImage) arg;
         var ellipseFitting = performEllipseFitting(rgb.toMono());
         var rgbCopy = rgb.copy();
-        rgbCopy.metadata().put(Ellipse.class, ellipseFitting.findMetadata(Ellipse.class).orElse(null));
+        ellipseFitting.findMetadata(Ellipse.class).ifPresentOrElse(
+                ellipse -> rgbCopy.metadata().put(Ellipse.class, ellipse),
+                () -> rgbCopy.metadata().remove(Ellipse.class)
+        );
         return rgbCopy;
     }
 
@@ -63,7 +66,11 @@ public class EllipseFit extends AbstractFunctionImpl {
             throw ProcessingException.wrap(e);
         }
         var copy = image.copy();
-        copy.metadata().put(Ellipse.class, result.ellipse());
+        if (result == null) {
+            copy.metadata().remove(Ellipse.class);
+        } else {
+            copy.metadata().put(Ellipse.class, result.ellipse());
+        }
         return copy;
     }
 }

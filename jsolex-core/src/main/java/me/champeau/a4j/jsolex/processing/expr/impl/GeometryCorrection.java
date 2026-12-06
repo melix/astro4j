@@ -57,6 +57,7 @@ public class GeometryCorrection extends AbstractFunctionImpl {
             LOGGER.info(message("miss.ellipse.fit"));
             tmp = ellipseFit.performEllipseFitting(tmp);
         }
+        var disk = tmp.findMetadata(Ellipse.class).orElseThrow(() -> new ProcessingException(message("ellipse.fitting.failed")));
         var corrector = new GeometryCorrector(
                 getFromContext(Broadcaster.class).orElse(Broadcaster.NO_OP),
                 newOperation(),
@@ -64,7 +65,7 @@ public class GeometryCorrection extends AbstractFunctionImpl {
                 null
         );
         try {
-            return (ImageWrapper32) corrector.correct(tmp, tmp.findMetadata(Ellipse.class).orElse(null), null, null, 0).corrected();
+            return (ImageWrapper32) corrector.correct(tmp, disk, null, null, 0).corrected();
         } catch (Exception e) {
             throw new ProcessingException(e);
         }
