@@ -16,13 +16,10 @@
 package me.champeau.a4j.jsolex.processing.sun.workflow;
 
 import me.champeau.a4j.jsolex.processing.event.FileGeneratedEvent;
-import me.champeau.a4j.jsolex.processing.event.ProgressOperation;
+import me.champeau.a4j.jsolex.processing.event.GeneratedImage;
+import me.champeau.a4j.jsolex.processing.event.ImageGeneratedEvent;
 import me.champeau.a4j.jsolex.processing.expr.impl.ImageDraw;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
-import me.champeau.a4j.jsolex.processing.sun.tasks.WriteColorizedImageTask;
-import me.champeau.a4j.jsolex.processing.sun.tasks.WriteMonoImageTask;
-import me.champeau.a4j.jsolex.processing.sun.tasks.WriteRGBImageTask;
-import me.champeau.a4j.math.image.ImagePlane;
 import me.champeau.a4j.jsolex.processing.util.ProcessingLogContext;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
@@ -79,7 +76,6 @@ public class DefaultImageEmitter implements ImageEmitter {
     private static final Executor VIRTUAL_EXECUTOR = command -> Thread.startVirtualThread(command);
 
     private final Broadcaster broadcaster;
-    private final ProgressOperation operation;
     private final File outputDir;
     private final Executor executor;
     private final AtomicInteger outstanding = new AtomicInteger();
@@ -88,17 +84,14 @@ public class DefaultImageEmitter implements ImageEmitter {
     private final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
 
     public DefaultImageEmitter(Broadcaster broadcaster,
-                               ProgressOperation operation,
                                File outputDir) {
-        this(broadcaster, operation, outputDir, DEFAULT_EXECUTOR);
+        this(broadcaster, outputDir, DEFAULT_EXECUTOR);
     }
 
     public DefaultImageEmitter(Broadcaster broadcaster,
-                               ProgressOperation operation,
                                File outputDir,
                                Executor executor) {
         this.broadcaster = broadcaster;
-        this.operation = operation;
         this.outputDir = outputDir;
         this.executor = executor;
     }
@@ -156,6 +149,11 @@ public class DefaultImageEmitter implements ImageEmitter {
         }, executor);
     }
 
+    private void emit(GeneratedImageKind kind, String title, String name, String description, ImageWrapper image) {
+        var path = new File(outputDir, name).toPath();
+        broadcaster.broadcast(new ImageGeneratedEvent(new GeneratedImage(kind, title, path, image, description)));
+    }
+
     private void prepareOutput(String name) {
         var file = outputDir.toPath().resolve(name);
         try {
@@ -171,28 +169,13 @@ public class DefaultImageEmitter implements ImageEmitter {
         var snapshot = snapshot(image, kind, title, name);
         // Bypass the bounded queue (mono writes are cheap) but still track
         // outstanding so await() is a true barrier for these writes too.
-        track(() -> new WriteMonoImageTask(broadcaster,
-                operation,
-                () -> snapshot,
-                outputDir,
-                title,
-                name,
-                description,
-                kind).get(), VIRTUAL_EXECUTOR);
+        track(() -> emit(kind, title, name, description, snapshot), VIRTUAL_EXECUTOR);
     }
 
     @Override
     public void newColorImage(GeneratedImageKind kind, String category, String title, String name, String description, ImageWrapper32 image, Function<ImageWrapper32, float[][][]> rgbSupplier) {
         var snapshot = snapshot(image, kind, title, name);
-        submit(() -> new WriteColorizedImageTask(broadcaster,
-                operation,
-                () -> snapshot,
-                outputDir,
-                title,
-                name,
-                description,
-                kind,
-                rgbSupplier).get());
+        submit(() -> emit(kind, title, name, description, RGBImage.fromMono(snapshot, rgbSupplier, snapshot.metadata())));
     }
 
     @Override
@@ -210,15 +193,10 @@ public class DefaultImageEmitter implements ImageEmitter {
         // The supplier here builds the source image lazily; capture by reference.
         var capturedMetadata = new HashMap<>(metadata);
         capturedMetadata.put(GeneratedImageMetadata.class, new GeneratedImageMetadata(kind, title, name));
-        submit(() -> new WriteRGBImageTask(broadcaster,
-                operation,
-                () -> new ImageWrapper32(ImagePlane.allocate(width, height), capturedMetadata),
-                outputDir,
-                title,
-                name,
-                description,
-                kind,
-                rgbSupplier).get());
+        submit(() -> {
+            var rgb = rgbSupplier.get();
+            emit(kind, title, name, description, new RGBImage(width, height, rgb[0], rgb[1], rgb[2], capturedMetadata));
+        });
     }
 
     @Override

@@ -46,8 +46,8 @@ import me.champeau.a4j.jsolex.processing.sun.detection.Flare;
 import me.champeau.a4j.jsolex.processing.sun.detection.Flares;
 import me.champeau.a4j.jsolex.processing.sun.detection.RedshiftArea;
 import me.champeau.a4j.jsolex.processing.sun.detection.Redshifts;
-import me.champeau.a4j.jsolex.processing.sun.tasks.CoronagraphTask;
-import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFittingTask;
+import me.champeau.a4j.jsolex.processing.sun.tasks.Coronagraph;
+import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFitter;
 import me.champeau.a4j.jsolex.processing.sun.tasks.GeometryCorrector;
 import me.champeau.a4j.jsolex.processing.util.CancellationSupport;
 import me.champeau.a4j.jsolex.processing.util.Constants;
@@ -74,7 +74,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import static me.champeau.a4j.jsolex.processing.stretching.AutohistogramStrategy.neutralizeBg;
 import static me.champeau.a4j.jsolex.processing.sun.ImageUtils.bilinearSmoothing;
@@ -146,7 +145,7 @@ public class ProcessingWorkflow {
         emitReconImage();
         var existingFitting = state.findResult(WorkflowResults.MAIN_ELLIPSE_FITTING);
         if (existingFitting.isPresent()) {
-            EllipseFittingTask.Result r = (EllipseFittingTask.Result) existingFitting.get();
+            EllipseFitter.Result r = (EllipseFitter.Result) existingFitting.get();
             geometryCorrection(r, state.image());
         } else {
             var processed = state.image().copy();
@@ -167,19 +166,7 @@ public class ProcessingWorkflow {
         }
     }
 
-    private Supplier<ImageWrapper32> imageSupplier(WorkflowResults step) {
-        return () -> (ImageWrapper32) state.findResult(step).map(r -> {
-            if (r instanceof GeometryCorrector.Result geo) {
-                return geo.corrected();
-            }
-            if (r instanceof ImageWrapper32 img) {
-                return img;
-            }
-            throw new IllegalStateException("Unexpected result type " + r);
-        }).orElse(null);
-    }
-
-    private void geometryCorrection(EllipseFittingTask.Result result, ImageWrapper32 bandingFixed) {
+    private void geometryCorrection(EllipseFitter.Result result, ImageWrapper32 bandingFixed) {
         var ellipse = result.ellipse();
         var tilt = processParams.geometryParams().tilt().orElseGet(() -> estimateTilt(bandingFixed, ellipse));
         float blackPoint = (float) AnalysisUtils.estimateBlackPoint(bandingFixed, ellipse) * 1.2f;
@@ -213,7 +200,8 @@ public class ProcessingWorkflow {
         if (isMainShift()) {
             broadcaster.broadcast(GeometryDetectedEvent.of(tiltDegrees, detectedXYRatio));
         }
-        var g = new GeometryCorrector(broadcaster, newOperation(message("geometry.correction")), imageSupplier(WorkflowResults.ROTATED), ellipse, forcedTilt, ratio, blackPoint, processParams, imagesEmitter, state, header).get();
+        var g = new GeometryCorrector(broadcaster, newOperation(message("geometry.correction")), processParams, header)
+                .correct(bandingFixed, ellipse, forcedTilt, ratio, blackPoint);
         var kind = GeneratedImageKind.GEOMETRY_CORRECTED;
         var geometryFixed = (ImageWrapper32) g.corrected();
         if (state.pixelShift() == processParams.spectrumParams().continuumShift()) {
@@ -597,7 +585,7 @@ public class ProcessingWorkflow {
             var produceVirtualEclipse = diskEllipse != null && shouldProduce(GeneratedImageKind.VIRTUAL_ECLIPSE);
             var produceMixed = diskEllipse != null && shouldProduce(GeneratedImageKind.MIXED);
             if (produceVirtualEclipse || produceMixed) {
-                var coronagraph = new CoronagraphTask(broadcaster, newOperation(message("generating.images")), imageSupplier(WorkflowResults.GEOMETRY_CORRECTION), diskEllipse, blackPoint).get();
+                var coronagraph = Coronagraph.create((ImageWrapper32) result.corrected(), diskEllipse);
                 imagesEmitter.newMonoImage(GeneratedImageKind.VIRTUAL_ECLIPSE, null, message("protus"), "protus", message("protus.description"), coronagraph);
                 if (produceMixed) {
                     var stretched = produceStretchedImage(geometryFixed);

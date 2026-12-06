@@ -18,7 +18,7 @@ package me.champeau.a4j.jsolex.processing.expr.impl;
 import me.champeau.a4j.jsolex.expr.BuiltinFunction;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
-import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFittingTask;
+import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFitter;
 import me.champeau.a4j.jsolex.processing.sun.workflow.ImageEmitter;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.jsolex.processing.util.ProcessingException;
@@ -50,16 +50,15 @@ public class EllipseFit extends AbstractFunctionImpl {
     }
 
     public ImageWrapper32 performEllipseFitting(ImageWrapper32 image) {
-        var task = new EllipseFittingTask(
+        var fitter = new EllipseFitter(
                 getFromContext(Broadcaster.class).orElse(Broadcaster.NO_OP),
                 newOperation(),
-                () -> image,
                 getFromContext(ProcessParams.class).orElse(null),
                 getFromContext(ImageEmitter.class).orElse(null)
         );
-        EllipseFittingTask.Result result;
+        EllipseFitter.Result result;
         try {
-            result = task.call();
+            result = fitter.fit(image);
         } catch (Exception e) {
             throw ProcessingException.wrap(e);
         }

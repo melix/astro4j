@@ -22,9 +22,12 @@ import me.champeau.a4j.jsolex.processing.sun.Broadcaster
 import me.champeau.a4j.jsolex.processing.util.Constants
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32
 import me.champeau.a4j.jsolex.processing.util.MutableMap
+import me.champeau.a4j.math.image.Image
 import spock.lang.Specification
 
-class EllipseFittingTaskTest extends Specification {
+import java.util.function.UnaryOperator
+
+class EllipseFitterTest extends Specification {
     private static final int SIZE = 500
     private static final double RADIUS = 160
     private static final double CENTER = SIZE / 2.0d
@@ -130,8 +133,52 @@ class EllipseFittingTaskTest extends Specification {
         Math.abs(semiAxis.b() - RADIUS) < 4
     }
 
-    private static EllipseFittingTask.Result fit(ImageWrapper32 image, ProcessParams params) {
-        new EllipseFittingTask(Broadcaster.NO_OP, ProgressOperation.root("test", {}), { image }, params, null).call()
+    def "finds nothing in an image which is too small to hold a disk"() {
+        given:
+        def data = new float[8][8]
+        for (float[] row : data) {
+            Arrays.fill(row, 1000f)
+        }
+
+        expect:
+        fit(new ImageWrapper32(8, 8, data, MutableMap.of()), withSaturatedDiskMode(false)) == null
+    }
+
+    def "leaves the analyzed image untouched"() {
+        given:
+        def image = radialScene { double r ->
+            r > RADIUS ? 0d : 0.6d * Constants.MAX_PIXEL_VALUE
+        }
+        def pixels = image.pixels().toArray()
+
+        when:
+        fit(image, withSaturatedDiskMode(false))
+
+        then:
+        Arrays.deepEquals(pixels, image.pixels().toArray())
+        image.metadata().isEmpty()
+    }
+
+    def "applies the given smoothing before looking for the limb"() {
+        given:
+        def smoothed = []
+        def fitter = new EllipseFitter(Broadcaster.NO_OP, ProgressOperation.root("test", {}), withSaturatedDiskMode(false), null, { Image source ->
+            smoothed << source
+            source
+        } as UnaryOperator<Image>)
+
+        when:
+        def result = fitter.fit(limbDarkenedDisk())
+        def center = result.ellipse().center()
+
+        then:
+        smoothed.size() == 1
+        Math.abs(center.a() - CENTER) < 2
+        Math.abs(center.b() - CENTER) < 2
+    }
+
+    private static EllipseFitter.Result fit(ImageWrapper32 image, ProcessParams params) {
+        new EllipseFitter(Broadcaster.NO_OP, ProgressOperation.root("test", {}), params, null).fit(image)
     }
 
     private static ProcessParams withSaturatedDiskMode(boolean enabled) {
@@ -139,7 +186,7 @@ class EllipseFittingTaskTest extends Specification {
         defaults.withGeometryParams(defaults.geometryParams().withSaturatedDiskMode(enabled))
     }
 
-    private static boolean fitsPlateau(EllipseFittingTask.Result result) {
+    private static boolean fitsPlateau(EllipseFitter.Result result) {
         def center = result.ellipse().center()
         def semiAxis = result.ellipse().semiAxis()
         assert Math.abs(center.a() - CENTER) < 2

@@ -20,12 +20,10 @@ import me.champeau.a4j.jsolex.processing.expr.impl.Crop;
 import me.champeau.a4j.jsolex.processing.expr.impl.Rotate;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
-import me.champeau.a4j.jsolex.processing.sun.WorkflowState;
 import me.champeau.a4j.jsolex.processing.sun.detection.ActiveRegions;
 import me.champeau.a4j.jsolex.processing.sun.detection.Flares;
 import me.champeau.a4j.jsolex.processing.sun.detection.RedshiftArea;
 import me.champeau.a4j.jsolex.processing.sun.detection.Redshifts;
-import me.champeau.a4j.jsolex.processing.sun.workflow.ImageEmitter;
 import me.champeau.a4j.jsolex.processing.sun.workflow.ReferenceCoords;
 import me.champeau.a4j.jsolex.processing.sun.workflow.TransformationHistory;
 import me.champeau.a4j.jsolex.processing.util.GeometryTransform;
@@ -42,59 +40,62 @@ import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import static me.champeau.a4j.jsolex.processing.util.Constants.message;
 
-public class GeometryCorrector extends AbstractTask<GeometryCorrector.Result> {
+/**
+ * Corrects the geometry of an image, so that the solar disk becomes a circle.
+ */
+public class GeometryCorrector {
     private static final Logger LOGGER = LoggerFactory.getLogger(GeometryCorrector.class);
 
-    private final Ellipse ellipse;
-    private final Double forcedTilt;
-    private final Double xyRatio;
-    private final float blackPoint;
+    private final Broadcaster broadcaster;
+    private final ProgressOperation operation;
     private final ProcessParams processParams;
-    private final ImageEmitter imageEmitter;
-    private final WorkflowState state;
     private final Header header;
 
+    /**
+     * Creates a geometry corrector.
+     *
+     * @param broadcaster the broadcaster for progress events
+     * @param operation the progress operation
+     * @param processParams the process parameters
+     * @param header the header of the source video, or null if there is none
+     */
     public GeometryCorrector(Broadcaster broadcaster,
                              ProgressOperation operation,
-                             Supplier<ImageWrapper32> image,
-                             Ellipse ellipse,
-                             Double forcedTilt,
-                             Double xyRatio,
-                             float blackPoint,
                              ProcessParams processParams,
-                             ImageEmitter imageEmitter,
-                             WorkflowState state,
                              Header header) {
-        super(broadcaster, operation, image);
-        this.ellipse = ellipse;
-        this.forcedTilt = forcedTilt;
-        this.xyRatio = xyRatio;
-        this.blackPoint = blackPoint;
+        this.broadcaster = broadcaster;
+        this.operation = operation;
         this.processParams = processParams;
-        this.imageEmitter = imageEmitter;
-        this.state = state;
         this.header = header;
     }
 
-    @Override
-    public Result doCall() throws Exception {
+    /**
+     * Corrects the geometry of an image.
+     *
+     * @param image the image to correct, which is not modified
+     * @param ellipse the ellipse fitting the solar disk in the image
+     * @param forcedTilt the tilt angle in radians, or null to use the tilt of the ellipse
+     * @param xyRatio the X/Y ratio, or null to compute it from the ellipse
+     * @param blackPoint the black point of the image
+     * @return the corrected image and its geometry
+     */
+    public Result correct(ImageWrapper32 image, Ellipse ellipse, Double forcedTilt, Double xyRatio, float blackPoint) {
         broadcaster.broadcast(operation.update(0, message("correcting.geometry")));
-        
-        var transform = GeometryTransform.of(ellipse, forcedTilt, xyRatio, width, height, processParams.geometryParams().isDisallowDownsampling());
+
+        var transform = GeometryTransform.of(ellipse, forcedTilt, xyRatio, image.width(), image.height(), processParams.geometryParams().isDisallowDownsampling());
         var semiAxis = ellipse.semiAxis();
         LOGGER.debug("a = {}, b={}, theta={}", semiAxis.a(), semiAxis.b(), transform.theta());
         if (xyRatio == null) {
             LOGGER.info(message("detected.xy.ratio"), String.format("%.2f", transform.detectedRatio()));
         }
 
-        var corrected = GeometryUtils.applyGeometryCorrection(workImage, transform, blackPoint);
+        var corrected = GeometryUtils.applyGeometryCorrection(image, transform, blackPoint);
 
         var circle = GeometryUtils.computeCorrectedCircle(ellipse, transform);
-        var metadata = new HashMap<>(getMetadata());
+        var metadata = new HashMap<>(image.metadata());
         metadata.put(Ellipse.class, circle);
 
         Redshifts redshifts = (Redshifts) metadata.get(Redshifts.class);
@@ -150,7 +151,7 @@ public class GeometryCorrector extends AbstractTask<GeometryCorrector.Result> {
                 case RADIUS_1_2 -> (ImageWrapper32) cropping.autocrop2(Map.of("img", corrected, "factor", 1.2));
                 case RADIUS_1_5 -> (ImageWrapper32) cropping.autocrop2(Map.of("img", corrected, "factor", 1.5));
                 case SOURCE_WIDTH -> {
-                    var targetWidth = header == null ? width : header.geometry().width();
+                    var targetWidth = header == null ? image.width() : header.geometry().width();
                     var center = circle.center();
                     var halfWidth = targetWidth / 2d;
                     var cx = center.a();
