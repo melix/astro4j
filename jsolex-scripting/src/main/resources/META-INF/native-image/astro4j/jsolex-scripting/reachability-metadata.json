@@ -1,13 +1,6 @@
 {
   "reflection": [
     {
-      "type": "java.lang.RuntimeException",
-      "jniAccessible": true
-    },
-    {
-      "type": "me.champeau.a4j.math.image.OpenCLImageMath"
-    },
-    {
       "type": "boolean[]"
     },
     {
@@ -18,15 +11,6 @@
     },
     {
       "type": "ch.qos.logback.classic.encoder.PatternLayoutEncoder",
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": []
-        }
-      ]
-    },
-    {
-      "type": "ch.qos.logback.classic.joran.SerializedModelConfigurator",
       "methods": [
         {
           "name": "<init>",
@@ -96,6 +80,15 @@
     },
     {
       "type": "char[]"
+    },
+    {
+      "type": "com.google.gson.internal.bind.JavaTimeTypeAdapters",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "com.sun.imageio.plugins.jpeg.JPEGImageReader",
@@ -262,10 +255,10 @@
       ]
     },
     {
-      "type": "com.sun.management.internal.DiagnosticCommandInfo[]"
+      "type": "com.sun.management.internal.GarbageCollectorExtImpl"
     },
     {
-      "type": "com.sun.management.internal.GarbageCollectorExtImpl"
+      "type": "com.sun.management.internal.HotSpotAOTCacheImpl"
     },
     {
       "type": "com.sun.management.internal.HotSpotDiagnostic"
@@ -301,10 +294,10 @@
       "type": "int[]"
     },
     {
-      "type": "io.micronaut.context.DefaultBeanContext$BeanDefinitionProducer"
+      "type": "io.micronaut.context.beans.DefaultBeanDefinitionService$BeanDefinitionProducer"
     },
     {
-      "type": "io.micronaut.context.env.PropertiesPropertySourceLoader",
+      "type": "io.micronaut.context.env.ClasspathPropertySourceImporter",
       "methods": [
         {
           "name": "<init>",
@@ -313,7 +306,34 @@
       ]
     },
     {
-      "type": "io.micronaut.context.env.yaml.YamlPropertySourceLoader",
+      "type": "io.micronaut.context.env.ClasspathWildcardPropertySourceImporter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "io.micronaut.context.env.ConfigTreePropertySourceImporter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "io.micronaut.context.env.EnvPropertySourceImporter",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "io.micronaut.context.env.FilePropertySourceImporter",
       "methods": [
         {
           "name": "<init>",
@@ -725,18 +745,9 @@
     },
     {
       "type": "java.lang.Boolean",
-      "jniAccessible": true,
       "fields": [
         {
           "name": "TYPE"
-        }
-      ],
-      "methods": [
-        {
-          "name": "getBoolean",
-          "parameterTypes": [
-            "java.lang.String"
-          ]
         }
       ]
     },
@@ -805,14 +816,7 @@
       ]
     },
     {
-      "type": "java.lang.Object",
-      "jniAccessible": true,
-      "methods": [
-        {
-          "name": "toString",
-          "parameterTypes": []
-        }
-      ]
+      "type": "java.lang.Object"
     },
     {
       "type": "java.lang.Record"
@@ -829,7 +833,15 @@
       "type": "java.lang.StackTraceElement"
     },
     {
-      "type": "java.lang.String"
+      "type": "java.lang.String",
+      "fields": [
+        {
+          "name": "coder"
+        },
+        {
+          "name": "value"
+        }
+      ]
     },
     {
       "type": "java.lang.String[]"
@@ -847,10 +859,34 @@
       ]
     },
     {
+      "type": "java.lang.Thread",
+      "methods": [
+        {
+          "name": "isVirtual",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "java.lang.Void",
       "fields": [
         {
           "name": "TYPE"
+        }
+      ]
+    },
+    {
+      "type": "java.lang.foreign.MemorySegment",
+      "methods": [
+        {
+          "name": "asByteBuffer",
+          "parameterTypes": []
+        },
+        {
+          "name": "ofBuffer",
+          "parameterTypes": [
+            "java.nio.Buffer"
+          ]
         }
       ]
     },
@@ -926,6 +962,9 @@
         },
         {
           "name": "position"
+        },
+        {
+          "name": "segment"
         }
       ]
     },
@@ -943,15 +982,6 @@
       "fields": [
         {
           "name": "att"
-        }
-      ],
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "long",
-            "long"
-          ]
         }
       ]
     },
@@ -1008,6 +1038,9 @@
     },
     {
       "type": "java.nio.MappedByteBuffer"
+    },
+    {
+      "type": "java.nio.charset.StandardCharsets"
     },
     {
       "type": "java.nio.file.Path"
@@ -1189,10 +1222,132 @@
       ]
     },
     {
-      "type": "jdk.incubator.vector.VectorOperators"
+      "type": "jdk.incubator.vector.VectorOperators",
+      "fields": [
+        {
+          "name": "B2D"
+        },
+        {
+          "name": "B2F"
+        },
+        {
+          "name": "B2I"
+        },
+        {
+          "name": "B2L"
+        },
+        {
+          "name": "B2S"
+        },
+        {
+          "name": "D2B"
+        },
+        {
+          "name": "D2F"
+        },
+        {
+          "name": "D2I"
+        },
+        {
+          "name": "D2L"
+        },
+        {
+          "name": "D2S"
+        },
+        {
+          "name": "F2B"
+        },
+        {
+          "name": "F2D"
+        },
+        {
+          "name": "F2I"
+        },
+        {
+          "name": "F2L"
+        },
+        {
+          "name": "F2S"
+        },
+        {
+          "name": "I2B"
+        },
+        {
+          "name": "I2D"
+        },
+        {
+          "name": "I2F"
+        },
+        {
+          "name": "I2L"
+        },
+        {
+          "name": "I2S"
+        },
+        {
+          "name": "L2B"
+        },
+        {
+          "name": "L2D"
+        },
+        {
+          "name": "L2F"
+        },
+        {
+          "name": "L2I"
+        },
+        {
+          "name": "L2S"
+        },
+        {
+          "name": "REINTERPRET_D2L"
+        },
+        {
+          "name": "REINTERPRET_F2I"
+        },
+        {
+          "name": "REINTERPRET_I2F"
+        },
+        {
+          "name": "REINTERPRET_L2D"
+        },
+        {
+          "name": "S2B"
+        },
+        {
+          "name": "S2D"
+        },
+        {
+          "name": "S2F"
+        },
+        {
+          "name": "S2I"
+        },
+        {
+          "name": "S2L"
+        },
+        {
+          "name": "ZERO_EXTEND_B2I"
+        },
+        {
+          "name": "ZERO_EXTEND_B2L"
+        },
+        {
+          "name": "ZERO_EXTEND_B2S"
+        },
+        {
+          "name": "ZERO_EXTEND_I2L"
+        },
+        {
+          "name": "ZERO_EXTEND_S2I"
+        },
+        {
+          "name": "ZERO_EXTEND_S2L"
+        }
+      ]
     },
     {
-      "type": "jdk.internal.jrtfs.JrtFileSystemProvider"
+      "type": "jdk.management.HotSpotAOTCacheMXBean"
     },
     {
       "type": "jdk.management.VirtualThreadSchedulerMXBean"
@@ -1232,7 +1387,13 @@
           "name": "formats"
         },
         {
+          "name": "graalPy"
+        },
+        {
           "name": "inputFiles"
+        },
+        {
+          "name": "noGpu"
         },
         {
           "name": "outputDir"
@@ -1261,14 +1422,35 @@
       ]
     },
     {
+      "type": "me.champeau.a4j.jsolex.processing.params.BandingCorrectionMethod",
+      "fields": [
+        {
+          "name": "BANDING_CORRECTION"
+        },
+        {
+          "name": "DESTRIPE"
+        }
+      ]
+    },
+    {
       "type": "me.champeau.a4j.jsolex.processing.params.BandingCorrectionParams",
       "methods": [
         {
           "name": "<init>",
           "parameterTypes": [
             "int",
-            "int"
+            "int",
+            "me.champeau.a4j.jsolex.processing.params.DestripeParams",
+            "me.champeau.a4j.jsolex.processing.params.BandingCorrectionMethod"
           ]
+        },
+        {
+          "name": "destripeParams",
+          "parameterTypes": []
+        },
+        {
+          "name": "method",
+          "parameterTypes": []
         },
         {
           "name": "passes",
@@ -1309,10 +1491,43 @@
       "type": "me.champeau.a4j.jsolex.processing.params.ContrastEnhancement",
       "fields": [
         {
+          "name": "AUTO"
+        },
+        {
           "name": "AUTOSTRETCH"
         },
         {
           "name": "CLAHE"
+        },
+        {
+          "name": "CLAHE2"
+        }
+      ]
+    },
+    {
+      "type": "me.champeau.a4j.jsolex.processing.params.DestripeParams",
+      "methods": [
+        {
+          "name": "bandSize",
+          "parameterTypes": []
+        },
+        {
+          "name": "passes",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "me.champeau.a4j.jsolex.processing.params.DopplerColors",
+      "fields": [
+        {
+          "name": "AUTO"
+        },
+        {
+          "name": "NORMAL"
+        },
+        {
+          "name": "SWITCHED"
         }
       ]
     },
@@ -1324,6 +1539,20 @@
         },
         {
           "name": "SOLAR_COORDS"
+        }
+      ]
+    },
+    {
+      "type": "me.champeau.a4j.jsolex.processing.params.LineDetectionMode",
+      "fields": [
+        {
+          "name": "AUTO"
+        },
+        {
+          "name": "FREE_SEARCH"
+        },
+        {
+          "name": "MANUAL"
         }
       ]
     },
@@ -1499,14 +1728,23 @@
           "name": "<init>",
           "parameterTypes": [
             "me.champeau.a4j.jsolex.processing.params.SpectralRay",
+            "me.champeau.a4j.jsolex.processing.params.LineDetectionMode",
             "double",
             "double",
             "double",
-            "boolean"
+            "me.champeau.a4j.jsolex.processing.params.DopplerColors"
           ]
         },
         {
           "name": "continuumShift",
+          "parameterTypes": []
+        },
+        {
+          "name": "detectionMode",
+          "parameterTypes": []
+        },
+        {
+          "name": "dopplerColors",
           "parameterTypes": []
         },
         {
@@ -1520,10 +1758,6 @@
         {
           "name": "ray",
           "parameterTypes": []
-        },
-        {
-          "name": "switchRedBlueChannels",
-          "parameterTypes": []
         }
       ]
     },
@@ -1533,11 +1767,16 @@
         {
           "name": "<init>",
           "parameterTypes": [
-            "me.champeau.a4j.ser.ColorMode"
+            "me.champeau.a4j.ser.ColorMode",
+            "boolean"
           ]
         },
         {
           "name": "colorMode",
+          "parameterTypes": []
+        },
+        {
+          "name": "trustSerFileBitDepth",
           "parameterTypes": []
         }
       ]
@@ -1547,6 +1786,9 @@
       "fields": [
         {
           "name": "ACTIVE_REGIONS"
+        },
+        {
+          "name": "CLOUD_MODEL"
         },
         {
           "name": "COLLAGE"
@@ -1571,6 +1813,9 @@
         },
         {
           "name": "DOPPLER_ECLIPSE"
+        },
+        {
+          "name": "DOPPLER_ROTATION_CORRECTED"
         },
         {
           "name": "ELLERMAN_BOMBS"
@@ -1601,9 +1846,6 @@
         },
         {
           "name": "REDSHIFT"
-        },
-        {
-          "name": "TECHNICAL_CARD"
         },
         {
           "name": "VIRTUAL_ECLIPSE"
@@ -1661,70 +1903,43 @@
       "type": "nom.tam.fits.compress.ZCompressionProvider"
     },
     {
-      "type": "org.apache.arrow.c.ArrayStreamExporter$ExportedArrayStreamPrivateData",
-      "jniAccessible": true,
-      "fields": [
-        {
-          "name": "lastError"
-        }
-      ],
-      "methods": [
-        {
-          "name": "getNext",
-          "parameterTypes": [
-            "long"
-          ]
-        },
-        {
-          "name": "getSchema",
-          "parameterTypes": [
-            "long"
-          ]
-        }
-      ]
+      "type": "org.jcodec.containers.mp4.boxes.PixelAspectExt[]"
     },
     {
-      "type": "org.apache.arrow.c.jni.CDataJniException",
-      "jniAccessible": true,
+      "type": "org.jspecify.annotations.Nullable"
+    },
+    {
+      "type": "org.lwjgl.system.JNI$JNIBindings"
+    },
+    {
+      "type": "org.lwjgl.system.JNIBindingsImpl/0x000000007a578000",
       "methods": [
         {
           "name": "<init>",
-          "parameterTypes": [
-            "int",
-            "java.lang.String"
-          ]
-        }
-      ]
-    },
-    {
-      "type": "org.apache.arrow.c.jni.PrivateData",
-      "jniAccessible": true,
-      "methods": [
-        {
-          "name": "close",
           "parameterTypes": []
         }
       ]
     },
     {
-      "type": "org.apache.arrow.memory.Accountant"
+      "type": "org.lwjgl.system.MemoryBackendUnsafe"
     },
     {
-      "type": "org.apache.arrow.memory.BufferLedger"
-    },
-    {
-      "type": "org.apache.arrow.memory.unsafe.DefaultAllocationManagerFactory",
-      "fields": [
+      "type": "org.lwjgl.system.MemoryBackendUnsafeLegacy25",
+      "methods": [
         {
-          "name": "FACTORY"
+          "name": "<init>",
+          "parameterTypes": []
         }
       ]
     },
     {
-      "type": "org.jcodec.containers.mp4.boxes.PixelAspectExt[]"
+      "type": "org.lwjgl.system.jemalloc.JEmalloc$Allocator"
     },
     {
-      "type": "org.lwjgl.system.jemalloc.JEmallocAllocator"
+      "type": "org.lwjgl.system.mimalloc.mimalloc$Allocator"
+    },
+    {
+      "type": "org.lwjgl.system.rpmalloc.RPmalloc$Allocator"
     },
     {
       "type": "picocli.CommandLine$AutoHelpMixin",
@@ -2688,36 +2903,6 @@
       "type": "sun.management.RuntimeImpl"
     },
     {
-      "type": "sun.management.VMManagementImpl",
-      "jniAccessible": true,
-      "fields": [
-        {
-          "name": "compTimeMonitoringSupport"
-        },
-        {
-          "name": "currentThreadCpuTimeSupport"
-        },
-        {
-          "name": "objectMonitorUsageSupport"
-        },
-        {
-          "name": "otherThreadCpuTimeSupport"
-        },
-        {
-          "name": "remoteDiagnosticCommandsSupport"
-        },
-        {
-          "name": "synchronizerUsageSupport"
-        },
-        {
-          "name": "threadAllocatedMemorySupport"
-        },
-        {
-          "name": "threadContentionMonitoringSupport"
-        }
-      ]
-    },
-    {
       "type": "sun.misc.Unsafe",
       "fields": [
         {
@@ -2789,7 +2974,70 @@
   ],
   "resources": [
     {
-      "glob": "META-INF/**"
+      "glob": "META-INF/linux/x64/org/lwjgl/liblwjgl.so.sha1"
+    },
+    {
+      "glob": "META-INF/micronaut"
+    },
+    {
+      "glob": "META-INF/services/ch.qos.logback.classic.spi.Configurator"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.context.ApplicationContextConfigurer"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.context.env.PropertySourceImporter"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.context.env.PropertySourceLoader"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.core.beans.BeanIntrospectionFallback"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.core.beans.BeanIntrospectionReference"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.core.convert.TypeConverterRegistrar"
+    },
+    {
+      "glob": "META-INF/services/io.micronaut.core.optim.StaticOptimizations$Loader"
+    },
+    {
+      "glob": "META-INF/services/java.net.spi.InetAddressResolverProvider"
+    },
+    {
+      "glob": "META-INF/services/java.time.zone.ZoneRulesProvider"
+    },
+    {
+      "glob": "META-INF/services/java.util.spi.ResourceBundleControlProvider"
+    },
+    {
+      "glob": "META-INF/services/javax.imageio.spi.ImageInputStreamSpi"
+    },
+    {
+      "glob": "META-INF/services/javax.imageio.spi.ImageOutputStreamSpi"
+    },
+    {
+      "glob": "META-INF/services/javax.imageio.spi.ImageReaderSpi"
+    },
+    {
+      "glob": "META-INF/services/javax.imageio.spi.ImageTranscoderSpi"
+    },
+    {
+      "glob": "META-INF/services/javax.imageio.spi.ImageWriterSpi"
+    },
+    {
+      "glob": "META-INF/services/javax.management.remote.JMXConnectorServerProvider"
+    },
+    {
+      "glob": "META-INF/services/javax.xml.parsers.SAXParserFactory"
+    },
+    {
+      "glob": "META-INF/services/nom.tam.fits.compress.ICompressProvider"
+    },
+    {
+      "glob": "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
     },
     {
       "glob": "application-cli.properties"
@@ -2798,28 +3046,28 @@
       "glob": "application.properties"
     },
     {
-      "glob": "arrow_cdata_jni/**"
-    },
-    {
       "glob": "atlasvi.txt"
     },
     {
-      "glob": "logback-test.scmo"
+      "glob": "ch/qos/logback/classic/logback-classic-version.properties"
+    },
+    {
+      "glob": "ch/qos/logback/core/logback-core-version.properties"
     },
     {
       "glob": "libOpenCL.so"
     },
     {
-      "glob": "*/*/org/lwjgl/**"
+      "glob": "linux/x64/org/lwjgl/liblwjgl.so"
     },
     {
       "glob": "logback-test.xml"
     },
     {
-      "glob": "logback.scmo"
+      "glob": "logback.xml"
     },
     {
-      "glob": "logback.xml"
+      "glob": "me/champeau/a4j/jsolex/processing/spectrum/interesting-lines.txt"
     },
     {
       "glob": "me/champeau/a4j/jsolex/processing/util/messages.properties"
@@ -2831,16 +3079,31 @@
       "glob": "me/champeau/a4j/jsolex/processing/util/messages_en_US.properties"
     },
     {
+      "glob": "me/champeau/a4j/math/opencl/kernels/convolution.cl"
+    },
+    {
       "glob": "me/champeau/a4j/math/opencl/kernels/correlation.cl"
+    },
+    {
+      "glob": "me/champeau/a4j/math/opencl/kernels/deconvolution.cl"
+    },
+    {
+      "glob": "me/champeau/a4j/math/opencl/kernels/dedistort.cl"
+    },
+    {
+      "glob": "me/champeau/a4j/math/opencl/kernels/distortion_filter.cl"
     },
     {
       "glob": "me/champeau/a4j/math/opencl/kernels/selftest.cl"
     },
     {
-      "glob": "org/apache/arrow/memory/DefaultAllocationManagerFactory.class"
+      "glob": "me/champeau/a4j/math/opencl/kernels/stretching.cl"
     },
     {
-      "glob": "org/apache/arrow/memory/unsafe/DefaultAllocationManagerFactory.class"
+      "glob": "me/champeau/a4j/math/opencl/kernels/transform.cl"
+    },
+    {
+      "glob": "telluric.txt"
     },
     {
       "glob": "version.txt"
@@ -2866,10 +3129,180 @@
       "glob": "jdk/jfr/internal/query/view.ini"
     },
     {
+      "module": "jdk.jfr",
+      "glob": "jdk/jfr/internal/types/metadata.bin"
+    },
+    {
       "bundle": "me.champeau.a4j.jsolex.processing.util.messages"
     },
     {
       "bundle": "sun.awt.resources.awt"
     }
-  ]
+  ],
+  "foreign": {
+    "downcalls": [
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "void*",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "void*",
+          "jlong",
+          "jint",
+          "jint",
+          "jint",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "void*",
+          "jlong",
+          "jint"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jlong",
+        "parameterTypes": [
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong",
+          "jlong",
+          "jint",
+          "jlong",
+          "jlong"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jint",
+          "jlong",
+          "jlong"
+        ]
+      }
+    ]
+  }
 }

@@ -22,6 +22,7 @@ import me.champeau.a4j.jsolex.processing.util.ImageWrapper;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.jsolex.processing.util.RGBImage;
 import org.graalvm.nativeimage.hosted.Feature;
+import org.graalvm.nativeimage.hosted.RuntimeClassInitialization;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 
 import java.util.HashSet;
@@ -29,6 +30,25 @@ import java.util.List;
 import java.util.Set;
 
 public class JSolExScriptingFeature implements Feature {
+
+    /**
+     * LWJGL generates the class which calls native functions when it is
+     * first used, which a native image cannot do at run time: the class is
+     * generated during the build instead.
+     */
+    @Override
+    public void duringSetup(DuringSetupAccess access) {
+        try {
+            var nativeCalls = access.findClassByName("org.lwjgl.system.JNI");
+            var bindings = nativeCalls.getDeclaredField("jni");
+            bindings.setAccessible(true);
+            RuntimeClassInitialization.initializeAtBuildTime(nativeCalls);
+            RuntimeClassInitialization.initializeAtBuildTime("org.lwjgl.system.ffm");
+            RuntimeClassInitialization.initializeAtBuildTime(bindings.get(null).getClass());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     @Override
     public void beforeAnalysis(BeforeAnalysisAccess access) {

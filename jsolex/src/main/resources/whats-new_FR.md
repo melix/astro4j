@@ -2,6 +2,7 @@
 
 ## Nouveautés de la version 6.0.1
 
+- Correction de la version native de l'outil de script autonome, qui n'utilisait plus la carte graphique.
 - Correction d'erreurs signalées par la version native de l'outil de script autonome après chaque fichier traité.
 - Correction de la fonction de script `ellipse_fit` qui échouait lorsque le disque solaire n'était pas trouvé.
 
