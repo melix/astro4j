@@ -18,10 +18,7 @@ package me.champeau.a4j.jsolex.processing.expr.impl;
 import me.champeau.a4j.jsolex.expr.BuiltinFunction;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
-import me.champeau.a4j.jsolex.processing.sun.WorkflowState;
 import me.champeau.a4j.jsolex.processing.sun.tasks.GeometryCorrector;
-import me.champeau.a4j.jsolex.processing.sun.workflow.ImageEmitter;
-import me.champeau.a4j.jsolex.processing.sun.workflow.WorkflowResults;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.jsolex.processing.util.ProcessingException;
 import me.champeau.a4j.math.regression.Ellipse;
@@ -60,24 +57,15 @@ public class GeometryCorrection extends AbstractFunctionImpl {
             LOGGER.info(message("miss.ellipse.fit"));
             tmp = ellipseFit.performEllipseFitting(tmp);
         }
-        var image = tmp;
-        var state = new WorkflowState(image.width(), image.height(), 0);
-        state.recordResult(WorkflowResults.RECONSTRUCTED, image);
-        var task = new GeometryCorrector(
+        var disk = tmp.findMetadata(Ellipse.class).orElseThrow(() -> new ProcessingException(message("ellipse.fitting.failed")));
+        var corrector = new GeometryCorrector(
                 getFromContext(Broadcaster.class).orElse(Broadcaster.NO_OP),
                 newOperation(),
-                () -> image,
-                image.findMetadata(Ellipse.class).orElse(null),
-                null,
-                null,
-                0,
                 getFromContext(ProcessParams.class).orElse(ProcessParams.loadDefaults()),
-                getFromContext(ImageEmitter.class).orElse(null),
-                state,
                 null
         );
         try {
-            return (ImageWrapper32) task.get().corrected();
+            return (ImageWrapper32) corrector.correct(tmp, disk, null, null, 0).corrected();
         } catch (Exception e) {
             throw new ProcessingException(e);
         }

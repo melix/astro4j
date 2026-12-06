@@ -15,39 +15,35 @@
  */
 package me.champeau.a4j.jsolex.processing.sun.tasks;
 
-import me.champeau.a4j.jsolex.processing.event.ProgressOperation;
 import me.champeau.a4j.jsolex.processing.expr.impl.DiskFill;
 import me.champeau.a4j.jsolex.processing.stretching.ArcsinhStretchingStrategy;
 import me.champeau.a4j.jsolex.processing.sun.BackgroundRemoval;
-import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.math.regression.Ellipse;
 
 import java.util.LinkedHashMap;
-import java.util.function.Supplier;
 
-public class CoronagraphTask extends AbstractTask<ImageWrapper32> {
-    private final Ellipse fitting;
-    private final float blackPoint;
-
-    public CoronagraphTask(Broadcaster broadcaster,
-                           ProgressOperation operation,
-                           Supplier<ImageWrapper32> image,
-                           Ellipse fitting,
-                           float blackPoint) {
-        super(broadcaster, operation, image);
-        this.fitting = fitting;
-        this.blackPoint = blackPoint;
+/**
+ * Produces virtual eclipse images, where the solar disk is masked
+ * so that the prominences become visible.
+ */
+public final class Coronagraph {
+    private Coronagraph() {
     }
 
-    @Override
-    protected ImageWrapper32 doCall() throws Exception {
-        // The disk-fill, background-removal and stretching steps below mutate
-        // their target buffer in place. The base class no longer provides a
-        // defensive copy, so we make our own owned copy here.
-        var data = workImage.pixels().toArray();
-        DiskFill.doFillWithGradient(fitting, data, 0);
-        var ellipse = workImage.findMetadata(Ellipse.class).orElse(null);
+    /**
+     * Creates a virtual eclipse image.
+     *
+     * @param image the source image, which is not modified
+     * @param disk the solar disk to mask
+     * @return a new image
+     */
+    public static ImageWrapper32 create(ImageWrapper32 image, Ellipse disk) {
+        var width = image.width();
+        var height = image.height();
+        var data = image.pixels().toArray();
+        DiskFill.doFillWithGradient(disk, data, 0);
+        var ellipse = image.findMetadata(Ellipse.class).orElse(null);
         var neutralized = new float[height][width];
         for (int i = 0; i < 2; i++) {
             if (BackgroundRemoval.blindBackgroundNeutralization(data, neutralized, ellipse).isPresent()) {
@@ -56,9 +52,8 @@ public class CoronagraphTask extends AbstractTask<ImageWrapper32> {
                 neutralized = previous;
             }
         }
-        var work = new ImageWrapper32(width, height, data, new LinkedHashMap<>(workImage.metadata()));
-        new ArcsinhStretchingStrategy(0, 50, 50).stretch(work);
-        return work;
+        var coronagraph = new ImageWrapper32(width, height, data, new LinkedHashMap<>(image.metadata()));
+        new ArcsinhStretchingStrategy(0, 50, 50).stretch(coronagraph);
+        return coronagraph;
     }
-
 }

@@ -4,3 +4,7 @@ plugins {
 }
 
 description = "A SER file decoding library"
+
+dependencies {
+    implementation(projects.utilities)
+}

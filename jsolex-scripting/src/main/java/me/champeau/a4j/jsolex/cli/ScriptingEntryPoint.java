@@ -240,8 +240,7 @@ public class ScriptingEntryPoint implements Runnable {
                                 Map<String, ?> variables,
                                 String unavailableImageMessage) throws IOException {
         var broadcaster = createBroadcaster(saver, outputDirectory);
-        var emitter = new DefaultImageEmitter(broadcaster, ProgressOperation.root("cli", p -> {
-        }), outputDirectory);
+        var emitter = new DefaultImageEmitter(broadcaster, outputDirectory);
         var parameterValues = processParams.requestedImages().mathImages().parameterValues();
         for (var scriptPath : scriptPaths) {
             if (!scriptPath.exists()) {

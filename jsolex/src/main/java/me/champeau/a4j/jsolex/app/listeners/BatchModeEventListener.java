@@ -497,7 +497,7 @@ public class BatchModeEventListener implements ProcessingEventListener, ImageMat
                 return;
             }
             batchScriptsRunning.set(true);
-            var imageEmitter = new NamingStrategyAwareImageEmitter(new RenamingImageEmitter(new DefaultImageEmitter(delegate, rootOperation, outputDirectory), name -> name, name -> name), createNamingStrategy(), sequenceNumber, computeSerFileBasename(item.file()));
+            var imageEmitter = new NamingStrategyAwareImageEmitter(new RenamingImageEmitter(new DefaultImageEmitter(delegate, outputDirectory), name -> name, name -> name), createNamingStrategy(), sequenceNumber, computeSerFileBasename(item.file()));
             var ctxBuilder = ScriptExecutionContext.builder()
                 .imageEmitter(imageEmitter)
                 .fileCounts(fileCounts)

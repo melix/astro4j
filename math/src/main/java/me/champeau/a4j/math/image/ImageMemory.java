@@ -15,6 +15,7 @@
  */
 package me.champeau.a4j.math.image;
 
+import me.champeau.a4j.utilities.SharedArenas;
 import me.champeau.a4j.utilities.SystemMemory;
 import me.champeau.a4j.utilities.TemporaryFolder;
 
@@ -317,7 +318,7 @@ public final class ImageMemory {
 
         private MemorySegment writeToDisk() throws IOException {
             var file = TemporaryFolder.newTempFile("image", ".raw");
-            var arena = Arena.ofShared();
+            var arena = SharedArenas.create();
             try (var channel = FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
                 for (long offset = 0; offset < bytes; offset += WRITE_CHUNK) {
                     var buffer = memory.asSlice(offset, Math.min(WRITE_CHUNK, bytes - offset)).asByteBuffer();

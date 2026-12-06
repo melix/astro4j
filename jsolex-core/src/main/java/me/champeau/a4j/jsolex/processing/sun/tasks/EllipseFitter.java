@@ -46,79 +46,81 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static me.champeau.a4j.jsolex.processing.util.Constants.message;
 import static me.champeau.a4j.jsolex.processing.util.DebugImageHelper.plot;
 
-public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> {
-    private static final Logger LOGGER = LoggerFactory.getLogger(EllipseFittingTask.class);
+/**
+ * Fits an ellipse on the limb of the solar disk.
+ */
+public class EllipseFitter {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EllipseFitter.class);
     private static final int MINIMUM_SAMPLES = 32;
     private static final Kernel BLUR_8 = BlurKernel.of(8);
     private static final double STRONG_CHANGE_RATIO = 0.5;
     private static final double MIN_EDGE_STRENGTH_RATIO = 0.25;
+    private final Broadcaster broadcaster;
+    private final ProgressOperation operation;
     private final ProcessParams processParams;
     private final ImageEmitter debugImagesEmitter;
-    private Image image;
+    private final UnaryOperator<Image> smoothing;
 
     /**
-     * Creates ellipse fitting task
+     * Creates an ellipse fitter which blurs the image before looking for the limb.
      *
-     * @param image the image to work with
+     * @param broadcaster the broadcaster for progress events
+     * @param operation the progress operation
+     * @param processParams the process parameters, or null for the standard detection without debug images
+     * @param debugImagesEmitter the emitter for debug images, or null if they are not needed
      */
-    public EllipseFittingTask(Broadcaster broadcaster,
-                              ProgressOperation operation,
-                              Supplier<ImageWrapper32> image,
-                              ProcessParams processParams,
-                              ImageEmitter debugImagesEmitter) {
-        super(broadcaster, operation, image);
+    public EllipseFitter(Broadcaster broadcaster,
+                         ProgressOperation operation,
+                         ProcessParams processParams,
+                         ImageEmitter debugImagesEmitter) {
+        this(broadcaster, operation, processParams, debugImagesEmitter, source -> ImageMath.newInstance().convolve(source, BLUR_8));
+    }
+
+    /**
+     * Creates an ellipse fitter.
+     *
+     * @param broadcaster the broadcaster for progress events
+     * @param operation the progress operation
+     * @param processParams the process parameters, or null for the standard detection without debug images
+     * @param debugImagesEmitter the emitter for debug images, or null if they are not needed
+     * @param smoothing the smoothing applied to the image before looking for the limb
+     */
+    public EllipseFitter(Broadcaster broadcaster,
+                         ProgressOperation operation,
+                         ProcessParams processParams,
+                         ImageEmitter debugImagesEmitter,
+                         UnaryOperator<Image> smoothing) {
+        this.broadcaster = broadcaster;
+        this.operation = operation;
         this.processParams = processParams;
         this.debugImagesEmitter = debugImagesEmitter;
+        this.smoothing = smoothing;
     }
 
     /**
-     * Creates ellipse fitting task
+     * Fits an ellipse on the limb of the solar disk.
      *
-     * @param image the image to work with
+     * @param source the image to analyze, which is not modified
+     * @return the ellipse and the samples it was fitted on, or null if there are not enough samples
      */
-    public EllipseFittingTask(Broadcaster broadcaster,
-                              ProgressOperation operation,
-                              Supplier<ImageWrapper32> image) {
-        this(broadcaster, operation, image, null, null);
-    }
-
-    @Override
-    protected void prepareImage() {
-        super.prepareImage();
-        this.image = workImage.asImage();
-    }
-
-    protected Image prepareForDetection(Image source, ImageMath imageMath) {
-        return imageMath.convolve(source, BLUR_8);
-    }
-
-    @Override
-    public EllipseFittingTask.Result doCall() throws Exception {
+    public Result fit(ImageWrapper32 source) {
         broadcaster.broadcast(operation.update(0, message("analyzing.disk.geometry")));
         var imageMath = ImageMath.newInstance();
-        var truncated = truncate(image);
-        var data = truncated.data();
+        var truncated = truncate(source.asImage());
         var tmp = imageMath.convolve(truncated, Kernel33.GAUSSIAN_BLUR);
-        var height = image.height();
-        var width = image.width();
+        var height = truncated.height();
+        var width = truncated.width();
         if (height == 0 || width == 0) {
-            workImage = ImageWrapper32.fromImage(truncated);
             return new Result(Ellipse.ofCartesian(new DoubleSextuplet(0, 0, 0, 0, 0, 0)), List.of());
         }
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                var v = data[y][x] / Constants.MAX_PIXEL_VALUE;
-                data[y][x] = v * v * Constants.MAX_PIXEL_VALUE;
-            }
-        }
-        tmp = prepareForDetection(tmp, imageMath);
+        tmp = smoothing.apply(tmp);
         // Perform background neutralization to reduce impact of reflections,
         // particularly visible close to UV. We perform multiple iterations
         // because some gradients are particularly difficult to remove. The
@@ -139,9 +141,9 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
             level = averageBackground.orElse(0);
             LOGGER.debug("Background level was {}", level);
         } while (Math.abs(previous - level) / Math.max(previous, level) > 0.02 && iterations++ < 16);
-        workImage = new ImageWrapper32(width, height, current, MutableMap.of());
-        LinearStrechingStrategy.DEFAULT.stretch(workImage);
-        return ellipseFitRun();
+        var preprocessed = new ImageWrapper32(width, height, current, MutableMap.of());
+        LinearStrechingStrategy.DEFAULT.stretch(preprocessed);
+        return fitEllipse(preprocessed);
     }
 
     /**
@@ -150,8 +152,7 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
      *
      * @return
      */
-    private List<Point2D> sortByDistanceToEdges(List<Point2D> points) {
-        var center = new Point2D(workImage.width() / 2d, workImage.height() / 2d);
+    private static List<Point2D> sortByDistanceToEdges(List<Point2D> points, Point2D center) {
         points.sort(Comparator.<Point2D>comparingDouble(p -> p.distanceTo(center)).reversed());
         return points;
     }
@@ -162,20 +163,22 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
      * limb, which are not relevant for the ellipse fitting.
      *
      * @param points the initial list of points
+     * @param center the center of the image
      * @return the decimated list of points
      */
-    private List<Point2D> decimate(List<Point2D> points) {
-        return sortByDistanceToEdges(points)
+    private static List<Point2D> decimate(List<Point2D> points, Point2D center) {
+        return sortByDistanceToEdges(points, center)
                 .stream()
                 .limit((long) (0.8 * points.size()))
                 .collect(Collectors.toList());
     }
 
-    private Result ellipseFitRun() {
-        var magnitudes = workImage.pixels().toArray();
+    private Result fitEllipse(ImageWrapper32 preprocessed) {
+        var magnitudes = preprocessed.pixels().toArray();
+        var center = new Point2D(preprocessed.width() / 2d, preprocessed.height() / 2d);
         broadcaster.broadcast(operation.update(0, message("fitting.ellipse")));
         var samples = isSaturatedDiskMode() ? findSamplesAtStrongestChange(magnitudes) : findSamplesUsingDynamicSensitivity(magnitudes);
-        samples = decimate(samples);
+        samples = decimate(samples, center);
 
         int pSize = 0;
         while (samples.size() != pSize) {
@@ -195,7 +198,7 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
                 ellipse = new EllipseRegression(samples).solve();
             } catch (Exception e) {
                 if (samples.size() > 2 * MINIMUM_SAMPLES) {
-                    samples = decimate(new ArrayList<>(samples));
+                    samples = decimate(new ArrayList<>(samples), center);
                 } else {
                     // not enough samples, we cannot fit an ellipse
                     return null;
@@ -206,7 +209,7 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
         broadcaster.broadcast(operation.complete());
         var result = new Result(ellipse, samples);
         if (processParams != null && processParams.extraParams().generateDebugImages()) {
-            produceEdgeDetectionImage(result, workImage);
+            produceEdgeDetectionImage(result, preprocessed);
         }
         return result;
     }
@@ -254,6 +257,8 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
     }
 
     private List<Point2D> findSamplesUsingDynamicSensitivity(float[][] magnitudes) {
+        var height = magnitudes.length;
+        var width = magnitudes[0].length;
         Set<Point2D> samples = new LinkedHashSet<>();
         var stats = statsOf(magnitudes);
         var maxMagnitude = stats.max();
@@ -292,6 +297,8 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
     }
 
     private void scanStrongestChange(List<EdgeCandidate> candidates, float[][] magnitudes, boolean alongRows) {
+        var height = magnitudes.length;
+        var width = magnitudes[0].length;
         var lineCount = alongRows ? height : width;
         var length = alongRows ? width : height;
         if (length < 3) {
@@ -475,7 +482,7 @@ public class EllipseFittingTask extends AbstractTask<EllipseFittingTask.Result> 
         return false;
     }
 
-    private void produceEdgeDetectionImage(EllipseFittingTask.Result result, ImageWrapper32 image) {
+    private void produceEdgeDetectionImage(Result result, ImageWrapper32 image) {
         if (debugImagesEmitter != null) {
             debugImagesEmitter.newColorImage(GeneratedImageKind.DEBUG, null, message("edge.detection"), "edge-detection", message("edge.detection.description"), image, debugImage -> {
                 float[][][] rgb = new float[3][][];

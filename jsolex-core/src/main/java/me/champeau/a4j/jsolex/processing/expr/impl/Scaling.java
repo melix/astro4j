@@ -270,14 +270,7 @@ public class Scaling extends AbstractFunctionImpl {
     List<ImageWrapper> performRadiusRescale(List<? extends ImageWrapper> filtered) {
         var fittings = filtered.stream()
                 .parallel()
-                .map(img -> {
-                    ImageWrapper withEllipse = img;
-                    var ellipse = img.findMetadata(Ellipse.class).orElse(null);
-                    if (ellipse == null) {
-                        withEllipse = (ImageWrapper) ellipseFit.fit(Map.of("img", img));
-                    }
-                    return withEllipse;
-                })
+                .map(this::withSolarDisk)
                 .collect(Collectors.toMap(
                         img -> img,
                         img -> {

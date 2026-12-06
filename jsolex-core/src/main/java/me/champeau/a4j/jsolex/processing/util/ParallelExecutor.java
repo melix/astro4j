@@ -15,10 +15,7 @@
  */
 package me.champeau.a4j.jsolex.processing.util;
 
-import me.champeau.a4j.jsolex.processing.sun.tasks.AbstractTask;
-
 import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -95,27 +92,6 @@ public class ParallelExecutor implements AutoCloseable {
 
     private void notifyTaskFinished() {
         semaphore.release();
-    }
-
-    public <T> CompletableFuture<T> submit(AbstractTask<T> task) {
-        try {
-            semaphore.acquire();
-            return CompletableFuture.supplyAsync(() -> {
-                Thread.currentThread().setUncaughtExceptionHandler((t, e) -> exceptionHandler.accept(e));
-                try {
-                    return task.get();
-                } catch (Throwable ex) {
-                    exceptionHandler.accept(ex);
-                    return null;
-                } finally {
-                    Thread.currentThread().setUncaughtExceptionHandler(null);
-                    notifyTaskFinished();
-                }
-            }, executorService);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ProcessingException(e);
-        }
     }
 
     @Override

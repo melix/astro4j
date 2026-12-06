@@ -73,7 +73,7 @@ import me.champeau.a4j.jsolex.processing.sun.detection.Flares;
 import me.champeau.a4j.jsolex.processing.sun.detection.PhenomenaDetector;
 import me.champeau.a4j.jsolex.processing.sun.detection.RedshiftArea;
 import me.champeau.a4j.jsolex.processing.sun.detection.Redshifts;
-import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFittingTask;
+import me.champeau.a4j.jsolex.processing.sun.tasks.EllipseFitter;
 import me.champeau.a4j.jsolex.processing.sun.tasks.GeometryCorrector;
 import me.champeau.a4j.jsolex.processing.sun.workflow.AverageImage;
 import me.champeau.a4j.jsolex.processing.sun.workflow.BandingCorrectionChart;
@@ -201,7 +201,7 @@ public class SolexVideoProcessor implements Broadcaster {
     private List<ConditionalFlip> flipConditions = List.of();
     private Runnable onReconstructionComplete = () -> {
     };
-    private EllipseFittingTask.Result cachedEllipse;
+    private EllipseFitter.Result cachedEllipse;
     private Map<Class<?>, Object> additionalContext;
     private final DefaultImageEmitter sharedImageEmitter;
 
@@ -221,7 +221,7 @@ public class SolexVideoProcessor implements Broadcaster {
         this.batchMode = batchMode;
         this.rootOperation = rootOperation;
         this.additionalContext = additionalContext != null ? additionalContext : Map.of();
-        this.sharedImageEmitter = new DefaultImageEmitter(this, rootOperation, outputDirectory.toFile());
+        this.sharedImageEmitter = new DefaultImageEmitter(this, outputDirectory.toFile());
     }
 
     public SolexVideoProcessor(File serFile,
@@ -244,7 +244,7 @@ public class SolexVideoProcessor implements Broadcaster {
     }
 
     public void setCachedEllipse(Ellipse cachedEllipse) {
-        this.cachedEllipse = new EllipseFittingTask.Result(cachedEllipse, List.of());
+        this.cachedEllipse = new EllipseFitter.Result(cachedEllipse, List.of());
     }
 
     public void setAverageImage(float[][] averageImage) {
@@ -616,14 +616,14 @@ public class SolexVideoProcessor implements Broadcaster {
         } else {
             LOGGER.error(message("unable.find.spectral.line"));
         }
-        EllipseFittingTask.Result mainEllipse = null;
+        EllipseFitter.Result mainEllipse = null;
         Ellipse ellipse = null;
         ImageStats imageStats = null;
         var images = new HashMap<PixelShift, ImageWrapper>();
         for (WorkflowState workflowState : imageList) {
             var result = workflowState.findResult(WorkflowResults.GEOMETRY_CORRECTION);
             if (mainEllipse == null) {
-                mainEllipse = (EllipseFittingTask.Result) workflowState.findResult(WorkflowResults.MAIN_ELLIPSE_FITTING).orElse(null);
+                mainEllipse = (EllipseFitter.Result) workflowState.findResult(WorkflowResults.MAIN_ELLIPSE_FITTING).orElse(null);
             }
             if (result.isPresent() && result.get() instanceof GeometryCorrector.Result geo) {
                 images.put(new PixelShift(workflowState.pixelShift()), geo.corrected());
@@ -832,30 +832,22 @@ public class SolexVideoProcessor implements Broadcaster {
 
     private Optional<Ellipse> performInitialEllipseFit(List<WorkflowState> imageList) {
         var operation = rootOperation.createChild(message("ellipse.fitting"));
+        var imageMath = ImageMath.newInstance();
+        var fitter = new EllipseFitter(this, operation, processParams, ImageEmitter.NO_OP, source -> {
+            int width = source.width();
+            int height = source.height();
+            var downsampled = imageMath.rescale(source, width / 8, height / 8);
+            return imageMath.rescale(downsampled, width, height);
+        });
         return imageList.stream()
                 .sorted(Comparator.comparingDouble(WorkflowState::pixelShift))
                 .map(state -> {
-                    var task = new EllipseFittingTask(
-                            this,
-                            operation,
-                            state::reconstructed,
-                            processParams,
-                            ImageEmitter.NO_OP
-                    ) {
-                        @Override
-                        protected Image prepareForDetection(Image source, ImageMath imageMath) {
-                            int width = source.width();
-                            int height = source.height();
-                            var downsampled = imageMath.rescale(source, width / 8, height / 8);
-                            return imageMath.rescale(downsampled, width, height);
-                        }
-                    };
                     try {
-                        var result = task.get();
+                        var result = fitter.fit(state.reconstructed());
                         if (result != null) {
                             return Optional.of(result.ellipse());
                         }
-                    } catch (ProcessingException | IllegalArgumentException ex) {
+                    } catch (RuntimeException ex) {
                         // ignore
                     }
                     return Optional.<Ellipse>empty();
@@ -865,7 +857,7 @@ public class SolexVideoProcessor implements Broadcaster {
                 .findFirst();
     }
 
-    private static void updateTruncatedDiskMetadata(EllipseFittingTask.Result fitting, WorkflowState state) {
+    private static void updateTruncatedDiskMetadata(EllipseFitter.Result fitting, WorkflowState state) {
         var ellipse = fitting == null ? null : fitting.ellipse();
         if (ellipse != null) {
             var box = ellipse.boundingBox();
@@ -882,7 +874,7 @@ public class SolexVideoProcessor implements Broadcaster {
         }
     }
 
-    private static void performFlatCorrection(List<WorkflowState> imageList, EllipseFittingTask.Result fitting, EnhancementParams enhancementParams) {
+    private static void performFlatCorrection(List<WorkflowState> imageList, EllipseFitter.Result fitting, EnhancementParams enhancementParams) {
         if (fitting == null) {
             return;
         }
@@ -1400,7 +1392,7 @@ public class SolexVideoProcessor implements Broadcaster {
         return new NamingStrategyAwareImageEmitter(sharedImageEmitter, imageNamingStrategy, sequenceNumber, baseName);
     }
 
-    private EllipseFittingTask.Result performEllipseFitting(List<WorkflowState> imageList, ImageEmitterFactory imageEmitterFactory) {
+    private EllipseFitter.Result performEllipseFitting(List<WorkflowState> imageList, ImageEmitterFactory imageEmitterFactory) {
         if (cachedEllipse != null) {
             return cachedEllipse;
         }
@@ -1408,14 +1400,14 @@ public class SolexVideoProcessor implements Broadcaster {
         // Check for manual ellipse fitting mode
         var ellipseFittingMode = processParams.geometryParams().ellipseFittingMode();
         if (ellipseFittingMode == EllipseFittingMode.MANUAL) {
-            EllipseFittingTask.Result result = performAssistedEllipseFitting(imageList, imageEmitterFactory);
+            EllipseFitter.Result result = performAssistedEllipseFitting(imageList, imageEmitterFactory);
             if (result != null) return result;
         }
 
         var selected = imageList.stream().sorted(Comparator.comparing(WorkflowState::pixelShift)).map(state -> {
-                    var ellipseFittingTask = new EllipseFittingTask(this, newOperation(message("ellipse.fitting")), state::image, processParams, imageEmitterFactory.newEmitter(this, outputDirectory));
+                    var fitter = new EllipseFitter(this, newOperation(message("ellipse.fitting")), processParams, imageEmitterFactory.newEmitter(this, outputDirectory));
                     try {
-                        return ellipseFittingTask.call();
+                        return fitter.fit(state.image());
                     } catch (Exception e) {
                         return null;
                     }
@@ -1425,12 +1417,12 @@ public class SolexVideoProcessor implements Broadcaster {
             LOGGER.error(message("ellipse.fitting.failed"));
             return null;
         }
-        EllipseFittingTask.Result result = selected.get();
+        EllipseFitter.Result result = selected.get();
         cachedEllipse = result;
         return result;
     }
 
-    private EllipseFittingTask.Result performAssistedEllipseFitting(List<WorkflowState> imageList, ImageEmitterFactory imageEmitterFactory) {
+    private EllipseFitter.Result performAssistedEllipseFitting(List<WorkflowState> imageList, ImageEmitterFactory imageEmitterFactory) {
 
         var firstImage = imageList.stream().min(Comparator.comparing(WorkflowState::pixelShift));
 
@@ -1438,10 +1430,10 @@ public class SolexVideoProcessor implements Broadcaster {
             var image = firstImage.get().image();
             var future = new CompletableFuture<Ellipse>();
 
-            var ellipseFittingTask = new EllipseFittingTask(this, newOperation(message("ellipse.fitting")), () -> image, processParams, imageEmitterFactory.newEmitter(this, outputDirectory));
+            var fitter = new EllipseFitter(this, newOperation(message("ellipse.fitting")), processParams, imageEmitterFactory.newEmitter(this, outputDirectory));
             Ellipse automaticEllipse = null;
             try {
-                var automaticResult = ellipseFittingTask.call();
+                var automaticResult = fitter.fit(image);
                 if (automaticResult != null) {
                     automaticEllipse = automaticResult.ellipse();
                 }
@@ -1454,7 +1446,7 @@ public class SolexVideoProcessor implements Broadcaster {
             try {
                 var ellipse = future.get();
                 if (ellipse != null) {
-                    var result = new EllipseFittingTask.Result(ellipse, null);
+                    var result = new EllipseFitter.Result(ellipse, null);
                     cachedEllipse = result;
                     return result;
                 }
