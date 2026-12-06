@@ -15,6 +15,8 @@
  */
 package me.champeau.a4j.ser;
 
+import me.champeau.a4j.utilities.SharedArenas;
+
 import java.io.File;
 import java.io.IOException;
 import java.lang.foreign.Arena;
@@ -176,7 +178,7 @@ public class SerFileReader implements AutoCloseable {
     }
 
     private static SerFileReader createBaseReader(File file) throws IOException {
-        var arena = Arena.ofShared();
+        var arena = SharedArenas.create();
         try {
             MemorySegment segment;
             try (var channel = FileChannel.open(file.toPath(), StandardOpenOption.READ)) {

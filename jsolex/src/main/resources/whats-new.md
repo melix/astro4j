@@ -2,6 +2,7 @@
 
 ## What's New in Version 6.0.1
 
+- Fixed errors reported by the native version of the standalone scripting tool after each processed file.
 - Fixed the `ellipse_fit` scripting function failing when the solar disk cannot be found.
 
 ## What's New in Version 6.0.0
