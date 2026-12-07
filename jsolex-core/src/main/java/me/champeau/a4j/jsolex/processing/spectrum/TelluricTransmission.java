@@ -15,13 +15,7 @@
  */
 package me.champeau.a4j.jsolex.processing.spectrum;
 
-import me.champeau.a4j.jsolex.processing.util.ProcessingException;
 import me.champeau.a4j.jsolex.processing.util.Wavelen;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
 
 /**
  * The transmission of the Earth's atmosphere, as deduced at Kitt Peak by Wallace, Hinkle
@@ -44,30 +38,10 @@ public final class TelluricTransmission {
     private final short[] transmissions;
 
     private TelluricTransmission() {
-        try (var reader = new BufferedReader(new InputStreamReader(TelluricTransmission.class.getResourceAsStream("/telluric.txt")))) {
-            String line;
-            double minWl = Double.MAX_VALUE;
-            double maxWl = 0;
-            var values = new ArrayList<Short>();
-            while ((line = reader.readLine()) != null) {
-                if (line.isEmpty()) {
-                    continue;
-                }
-                var parts = line.split("\\s+");
-                var wl = Double.parseDouble(parts[0]);
-                values.add(Short.parseShort(parts[1]));
-                minWl = Math.min(minWl, wl);
-                maxWl = Math.max(maxWl, wl);
-            }
-            transmissions = new short[values.size()];
-            for (int i = 0; i < values.size(); i++) {
-                transmissions[i] = values.get(i);
-            }
-            minWavelength = minWl;
-            maxWavelength = maxWl;
-        } catch (IOException e) {
-            throw new ProcessingException(e);
-        }
+        var telluric = SampledSpectrum.load("/telluric.bin");
+        minWavelength = telluric.minWavelength();
+        maxWavelength = telluric.maxWavelength();
+        transmissions = telluric.samples();
     }
 
     /**

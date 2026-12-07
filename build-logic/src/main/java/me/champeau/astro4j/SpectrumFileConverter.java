@@ -25,13 +25,12 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.nio.file.Files;
-import java.util.Locale;
 
 /**
- * Converts the BASS2000 spectral line database file to a format
- * that can be used by the application without consuming too much memory.
+ * Converts the BASS2000 spectral line database file to a binary format
+ * which the application loads quickly: one intensity every hundredth of
+ * an angstrom.
  */
 @CacheableTask
 public abstract class SpectrumFileConverter extends DefaultTask {
@@ -47,37 +46,36 @@ public abstract class SpectrumFileConverter extends DefaultTask {
     public void convert() throws IOException {
         var inputFile = getInputFile().get().getAsFile().toPath();
         var outputFile = getOutputFile().get().getAsFile().toPath();
-        try (var writer = new PrintWriter(Files.newBufferedWriter(outputFile))) {
-            try (var reader = Files.newBufferedReader(inputFile)) {
-                // skip first 8 lines
-                for (int i = 0; i < 8; i++) {
-                    reader.readLine();
+        var writer = new SampledSpectrumWriter();
+        try (var reader = Files.newBufferedReader(inputFile)) {
+            // skip first 8 lines
+            for (int i = 0; i < 8; i++) {
+                reader.readLine();
+            }
+            String line;
+            while ((line = reader.readLine()) != null) {
+                var parts = line.split("\\s+");
+                // wavelength is the first part and increases by 1 every line
+                var wavelength = Double.parseDouble(parts[0]);
+                if (wavelength < 1000) {
+                    continue;
                 }
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    var parts = line.split("\\s+");
-                    // wavelength is the first part and increases by 1 every line
-                    var wavelength = Double.parseDouble(parts[0]);
-                    if (wavelength < 1000) {
-                        continue;
+                var intensity = parts[parts.length - 1];
+                // intensity is a list of 500 measurements grouped by 4 digits
+                // e.g 12345678901234567890... -> 1234 5678 9012 3456 7890 ...
+                var wlIncrement = 2 / 1000.0;
+                int previous = 0;
+                for (int i = 0; i < intensity.length(); i += 4) {
+                    var value = Integer.parseInt(intensity.substring(i, i + 4));
+                    var key = (int) (wavelength * 100);
+                    if (key != previous) {
+                        previous = key;
+                        writer.add(wavelength, value);
                     }
-                    var intensity = parts[parts.length - 1];
-                    // intensity is a list of 500 measurements grouped by 4 digits
-                    // e.g 12345678901234567890... -> 1234 5678 9012 3456 7890 ...
-                    var wlIncrement = 2 / 1000.0;
-                    int previous = 0;
-                    for (int i = 0; i < intensity.length(); i += 4) {
-                        var value = Integer.parseInt(intensity.substring(i, i + 4));
-                        var out = String.format(Locale.US, "%.2f %d", wavelength, value);
-                        var key = (int) (wavelength * 100);
-                        if (key != previous) {
-                            previous = key;
-                            writer.println(out);
-                        }
-                        wavelength += wlIncrement;
-                    }
+                    wavelength += wlIncrement;
                 }
             }
         }
+        writer.writeTo(outputFile);
     }
 }

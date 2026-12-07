@@ -25,10 +25,8 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Locale;
 
 /**
  * Converts the telluric spectrum of the NSO/Kitt Peak atlas, given against observed
@@ -81,21 +79,21 @@ public abstract class TelluricFileConverter extends DefaultTask {
             transmission[i] = transmissions.get(count - 1 - i);
         }
         fillUndetermined(transmission);
-        try (var writer = new PrintWriter(Files.newBufferedWriter(outputFile))) {
-            var first = Math.ceil(wavelength[0] / STEP) * STEP;
-            var last = Math.floor(wavelength[count - 1] / STEP) * STEP;
-            var index = 0;
-            for (var w = first; w <= last + STEP / 2; w += STEP) {
-                while (index < count - 2 && wavelength[index + 1] <= w) {
-                    index++;
-                }
-                var span = wavelength[index + 1] - wavelength[index];
-                var t = span > 0 ? transmission[index] + (transmission[index + 1] - transmission[index]) * (w - wavelength[index]) / span : transmission[index];
-                // Noise takes the transmission above one here and there; nothing physical does.
-                var value = (int) Math.round(Math.max(0, Math.min(1, t)) * UNIT);
-                writer.println(String.format(Locale.US, "%.2f %d", w, value));
+        var writer = new SampledSpectrumWriter();
+        var first = Math.ceil(wavelength[0] / STEP) * STEP;
+        var last = Math.floor(wavelength[count - 1] / STEP) * STEP;
+        var index = 0;
+        for (var w = first; w <= last + STEP / 2; w += STEP) {
+            while (index < count - 2 && wavelength[index + 1] <= w) {
+                index++;
             }
+            var span = wavelength[index + 1] - wavelength[index];
+            var t = span > 0 ? transmission[index] + (transmission[index + 1] - transmission[index]) * (w - wavelength[index]) / span : transmission[index];
+            // Noise takes the transmission above one here and there; nothing physical does.
+            var value = (int) Math.round(Math.max(0, Math.min(1, t)) * UNIT);
+            writer.add(w, value);
         }
+        writer.writeTo(outputFile);
     }
 
     /**

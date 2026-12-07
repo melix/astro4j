@@ -67,12 +67,12 @@ tasks {
 
 val converter = tasks.register<SpectrumFileConverter>("convertSpectrumFile") {
     inputFile = file("src/bass2000/atlasvi.dat")
-    outputFile = layout.buildDirectory.file("atlas/atlasvi.txt")
+    outputFile = layout.buildDirectory.file("atlas-binary/atlasvi.bin")
 }
 
 val telluricConverter = tasks.register<TelluricFileConverter>("convertTelluricFile") {
     inputFile = file("src/nso/visatl-telluric.dat")
-    outputFile = layout.buildDirectory.file("telluric/telluric.txt")
+    outputFile = layout.buildDirectory.file("telluric-binary/telluric.bin")
 }
 
 val generateBuiltinFunctions = tasks.register<BuiltinFunctionCodeGenerator>("builtinFunctionGenerator") {
