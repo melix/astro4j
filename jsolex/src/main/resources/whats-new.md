@@ -2,6 +2,7 @@
 
 ## What's New in Version 6.0.1
 
+- Faster processing of very large video files (long scans or wide sensors).
 - Fixed the native version of the standalone scripting tool, which no longer used the graphics card.
 - Fixed errors reported by the native version of the standalone scripting tool after each processed file.
 - Fixed the `ellipse_fit` scripting function failing when the solar disk cannot be found.
