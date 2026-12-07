@@ -24,6 +24,28 @@ import java.util.function.BiPredicate
 
 class BackgroundRemovalTest extends Specification {
 
+    def "neutralizes the background of an image which has more than 46340 lines"() {
+        given:
+        def width = 64
+        def height = 60000
+        def source = new float[height][width]
+        for (int y = 0; y < height; y++) {
+            Arrays.fill(source[y], (float) (1000 + 1e-6d * (y - 30000d) * (y - 30000d)))
+        }
+        def output = new float[height][width]
+
+        when:
+        def level = BackgroundRemoval.blindBackgroundNeutralization(source, output, null)
+        def residual = 0f
+        for (int y = 0; y < height; y += 100) {
+            residual = Math.max(residual, output[y][width.intdiv(2)])
+        }
+
+        then:
+        level.isPresent()
+        residual < 1f
+    }
+
     def "background model produces valid results without ellipse"() {
         given:
         def width = 256

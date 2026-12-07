@@ -197,7 +197,7 @@ public class BackgroundRemoval {
                             var value = data[y][x];
                             if (value < limit && value > 0) {
                                 // Include x^2, y^2, and xy terms
-                                strip.terms().add(new double[]{x, y, x * x, y * y, x * y});
+                                strip.terms().add(new double[]{x, y, (double) x * x, (double) y * y, (double) x * y});
                                 strip.values().add((double) value);
                             }
                         }
