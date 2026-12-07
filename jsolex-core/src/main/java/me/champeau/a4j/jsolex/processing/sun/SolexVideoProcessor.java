@@ -120,6 +120,7 @@ import me.champeau.a4j.jsolex.processing.util.Wavelen;
 import me.champeau.a4j.math.Point2D;
 import me.champeau.a4j.math.image.Image;
 import me.champeau.a4j.math.image.ImageMath;
+import me.champeau.a4j.math.opencl.OpenCLSupport;
 import me.champeau.a4j.math.regression.Ellipse;
 import me.champeau.a4j.math.tuples.DoubleQuadruplet;
 import me.champeau.a4j.ser.Header;
@@ -276,6 +277,7 @@ public class SolexVideoProcessor implements Broadcaster {
     }
 
     public void process() {
+        OpenCLSupport.initializeInBackground();
         if (tryReadMetadata()) {
             binningIsReliable = true;
         }

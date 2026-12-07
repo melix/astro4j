@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Provides runtime detection and management of OpenCL support.
@@ -55,6 +56,7 @@ public class OpenCLSupport {
     private static final AtomicReference<Path> CRASH_MARKER_DIR = new AtomicReference<>();
     private static final AtomicReference<OpenCLContext> SHARED_CONTEXT = new AtomicReference<>();
     private static final AtomicBoolean PREVIOUS_CRASH_DETECTED = new AtomicBoolean();
+    private static final ReentrantLock CONTEXT_LOCK = new ReentrantLock();
 
     private static boolean isExplicitlyEnabled() {
         var propEnabled = System.getProperty(OPENCL_SYSTEM_PROPERTY);
@@ -245,8 +247,21 @@ public class OpenCLSupport {
     }
 
     /**
+     * Starts the initialization of OpenCL in the background, so that the first
+     * operation which needs the GPU doesn't have to wait for it. Does nothing
+     * if OpenCL is disabled or was already probed.
+     */
+    public static void initializeInBackground() {
+        if (isExplicitlyEnabled() && AVAILABILITY_PROBE.get() == null) {
+            Thread.ofPlatform().daemon().name("opencl-initializer").start(OpenCLSupport::getContext);
+        }
+    }
+
+    /**
      * Returns the shared OpenCL context, creating it if necessary.
      * Returns null if OpenCL is not available or context creation fails.
+     * Threads which ask for the context while it is being created wait
+     * for it, so it is only created once.
      *
      * @return the shared context or null
      */
@@ -256,12 +271,18 @@ public class OpenCLSupport {
         }
         var ctx = SHARED_CONTEXT.get();
         if (ctx == null) {
-            ctx = OpenCLContext.tryCreate();
-            if (ctx != null && !SHARED_CONTEXT.compareAndSet(null, ctx)) {
-                ctx.close();
+            CONTEXT_LOCK.lock();
+            try {
                 ctx = SHARED_CONTEXT.get();
-            } else if (ctx != null) {
-                LOGGER.info("Using GPU: {}", ctx.getCapabilities().deviceName());
+                if (ctx == null) {
+                    ctx = OpenCLContext.tryCreate();
+                    if (ctx != null) {
+                        SHARED_CONTEXT.set(ctx);
+                        LOGGER.info("Using GPU: {}", ctx.getCapabilities().deviceName());
+                    }
+                }
+            } finally {
+                CONTEXT_LOCK.unlock();
             }
         }
         return ctx;
