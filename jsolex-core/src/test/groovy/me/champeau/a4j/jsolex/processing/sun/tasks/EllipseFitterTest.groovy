@@ -177,6 +177,25 @@ class EllipseFitterTest extends Specification {
         Math.abs(center.b() - CENTER) < 2
     }
 
+    def "computes accurate statistics on a large image"() {
+        given:
+        def size = 4096
+        def data = new float[size][size]
+        for (int y = 0; y < size; y++) {
+            Arrays.fill(data[y], y % 2 == 0 ? 1000f : 3000f)
+        }
+
+        when:
+        def stats = EllipseFitter.statsOf(data)
+
+        then:
+        Math.abs(stats.avg() - 2000f) < 0.01f
+        Math.abs(stats.stddev() - 1000f) < 0.01f
+        stats.min() == 1000f
+        stats.max() == 3000f
+        stats.minNonZero() == 1000f
+    }
+
     private static EllipseFitter.Result fit(ImageWrapper32 image, ProcessParams params) {
         new EllipseFitter(Broadcaster.NO_OP, ProgressOperation.root("test", {}), params, null).fit(image)
     }

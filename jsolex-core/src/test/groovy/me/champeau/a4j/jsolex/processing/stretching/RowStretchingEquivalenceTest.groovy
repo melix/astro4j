@@ -129,6 +129,22 @@ class RowStretchingEquivalenceTest extends Specification {
         [width, height] << SIZES
     }
 
+    def "linear stretching of an array is identical to the stretching of an image on #width x #height"() {
+        given:
+        def data = randomImage(width, height, 79L * width + height)
+        def array = data.collect { it.clone() } as float[][]
+        def strategy = new LinearStrechingStrategy(0, 50000f)
+
+        when:
+        strategy.stretch(array)
+
+        then:
+        assertSameBits(stretched(data, strategy), array)
+
+        where:
+        [width, height] << SIZES
+    }
+
     def "convolution of the lightness is identical to the full-copy reference on #width x #height"() {
         given:
         def r = randomImage(width, height, 71L * width + height)

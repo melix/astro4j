@@ -102,7 +102,7 @@ public class AverageImageCreator {
         int frameCount = reader.header().frameCount();
         ImageGeometry geometry = reader.header().geometry();
         var limbDetectionMessage = message("computing.average.image.limb.detect");
-        var imageMath = ImageMath.newInstance();
+        var imageMath = ImageMath.newCpuInstance();
         int height = geometry.height();
         int width = geometry.width();
         var progressOperation = rootOperation.createChild(limbDetectionMessage);

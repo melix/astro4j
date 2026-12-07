@@ -24,6 +24,56 @@ import java.util.function.BiPredicate
 
 class BackgroundRemovalTest extends Specification {
 
+    def "neutralizes the background of an image which has more than 46340 lines"() {
+        given:
+        def width = 64
+        def height = 60000
+        def source = new float[height][width]
+        for (int y = 0; y < height; y++) {
+            Arrays.fill(source[y], (float) (1000 + 1e-6d * (y - 30000d) * (y - 30000d)))
+        }
+        def output = new float[height][width]
+
+        when:
+        def level = BackgroundRemoval.blindBackgroundNeutralization(source, output, null)
+        def residual = 0f
+        for (int y = 0; y < height; y += 100) {
+            residual = Math.max(residual, output[y][width.intdiv(2)])
+        }
+
+        then:
+        level.isPresent()
+        residual < 1f
+    }
+
+    def "blind neutralization matches the reference algorithm (ellipse: #withEllipse, in place: #inPlace)"() {
+        given:
+        def width = 420
+        def height = 310
+        def ellipse = withEllipse ? createTestEllipse(width, height) : null
+        def expected = createDiskOnBackground(width, height)
+        def expectedOutput = inPlace ? expected : new float[height][width]
+        def actual = createDiskOnBackground(width, height)
+        def actualOutput = inPlace ? actual : new float[height][width]
+
+        when:
+        def expectedLevels = (1..passes).collect { ReferenceBackgroundNeutralization.neutralize(inPlace ? expectedOutput : expected, expectedOutput, ellipse) }
+        def actualLevels = (1..passes).collect { BackgroundRemoval.blindBackgroundNeutralization(inPlace ? actualOutput : actual, actualOutput, ellipse) }
+
+        then:
+        expectedLevels.first().orElse(0) > 100
+        actualLevels*.isPresent() == expectedLevels*.isPresent()
+        [actualLevels, expectedLevels].transpose().every { a, e -> Math.abs(a.orElse(0) - e.orElse(0)) < 1e-6d * Math.max(1d, Math.abs(e.orElse(0))) }
+        maxDifference(expectedOutput, actualOutput) < 0.01f
+
+        where:
+        withEllipse | inPlace | passes
+        false       | false   | 1
+        false       | true    | 4
+        true        | false   | 1
+        true        | true    | 3
+    }
+
     def "background model produces valid results without ellipse"() {
         given:
         def width = 256
@@ -107,6 +157,34 @@ class BackgroundRemovalTest extends Specification {
 
         and: "whereas dropping the negative samples biases it upwards"
         unmasked[height / 2 as int][width / 2 as int] > 20f
+    }
+
+    private static float[][] createDiskOnBackground(int width, int height) {
+        var data = new float[height][width]
+        var random = new Random(7)
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                def background = 900 + 0.8 * x + 0.5 * y + 0.002 * (x - 100) * (y - 40) + 0.001 * x * x + 60 * random.nextFloat()
+                def r = Math.hypot((x - width / 2d) / (width * 0.35d), (y - height / 2d) / (height * 0.35d))
+                data[y][x] = (float) (r < 1 ? 30000 * (0.4 + 0.6 * Math.sqrt(1 - r * r)) + background : background)
+            }
+        }
+        for (int y = 3; y < height; y += 11) {
+            for (int x = 5; x < width; x += 13) {
+                data[y][x] = 0f
+            }
+        }
+        return data
+    }
+
+    private static float maxDifference(float[][] expected, float[][] actual) {
+        float max = 0
+        for (int y = 0; y < expected.length; y++) {
+            for (int x = 0; x < expected[y].length; x++) {
+                max = Math.max(max, Math.abs(expected[y][x] - actual[y][x]))
+            }
+        }
+        return max
     }
 
     private static float[][] createNoise(int width, int height, float amplitude) {

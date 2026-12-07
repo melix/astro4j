@@ -15,13 +15,7 @@
  */
 package me.champeau.a4j.jsolex.processing.spectrum;
 
-import me.champeau.a4j.jsolex.processing.util.ProcessingException;
 import me.champeau.a4j.jsolex.processing.util.Wavelen;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
 
 public class ReferenceIntensities {
     public static final ReferenceIntensities INSTANCE = new ReferenceIntensities();
@@ -31,31 +25,10 @@ public class ReferenceIntensities {
     private final short[] intensities;
 
     private ReferenceIntensities() {
-        try (var reader = new BufferedReader(new InputStreamReader(ReferenceIntensities.class.getResourceAsStream("/atlasvi.txt")))) {
-            String line;
-            double minWl = Double.MAX_VALUE;
-            double maxWl = 0;
-            var intensities = new ArrayList<Short>();
-            while ((line = reader.readLine()) != null) {
-                if (line.isEmpty()) {
-                    continue;
-                }
-                var parts = line.split("\\s+");
-                var wl = Double.parseDouble(parts[0]);
-                short intensity = Short.parseShort(parts[1]);
-                intensities.add(intensity);
-                minWl = Math.min(minWl, wl);
-                maxWl = Math.max(maxWl, wl);
-            }
-            this.intensities = new short[intensities.size()];
-            for (int i = 0; i < intensities.size(); i++) {
-                this.intensities[i] = intensities.get(i);
-            }
-            this.minWavelength = minWl;
-            this.maxWavelength = maxWl;
-        } catch (IOException e) {
-            throw new ProcessingException(e);
-        }
+        var atlas = SampledSpectrum.load("/atlasvi.bin");
+        this.minWavelength = atlas.minWavelength();
+        this.maxWavelength = atlas.maxWavelength();
+        this.intensities = atlas.samples();
     }
 
     public double getMinWavelength() {

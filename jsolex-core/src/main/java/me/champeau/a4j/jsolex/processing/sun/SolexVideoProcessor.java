@@ -120,6 +120,7 @@ import me.champeau.a4j.jsolex.processing.util.Wavelen;
 import me.champeau.a4j.math.Point2D;
 import me.champeau.a4j.math.image.Image;
 import me.champeau.a4j.math.image.ImageMath;
+import me.champeau.a4j.math.opencl.OpenCLSupport;
 import me.champeau.a4j.math.regression.Ellipse;
 import me.champeau.a4j.math.tuples.DoubleQuadruplet;
 import me.champeau.a4j.ser.Header;
@@ -276,6 +277,7 @@ public class SolexVideoProcessor implements Broadcaster {
     }
 
     public void process() {
+        OpenCLSupport.initializeInBackground();
         if (tryReadMetadata()) {
             binningIsReliable = true;
         }
@@ -434,8 +436,6 @@ public class SolexVideoProcessor implements Broadcaster {
             }
         }
         long imageSizeInBytes = width * newHeight * 4L * 3;
-        long maxMemory = Runtime.getRuntime().maxMemory();
-        int batchSize = (int) (Math.ceil(maxMemory / (4d * imageSizeInBytes)));
         checkAvailableDiskSpace(imageList, imageSizeInBytes);
         var detected = analyzeAverageImage(width, height, averageImage, header);
         var analysis = detected.result();
@@ -521,38 +521,27 @@ public class SolexVideoProcessor implements Broadcaster {
             LOGGER.info(message("distortion.polynomial"), polynomial);
             var current = new AtomicInteger(0);
             var totalImages = imageList.size();
-            long sd = System.nanoTime();
-            List<List<WorkflowState>> batches = batches(imageList, batchSize);
-            if (batches.size() > 1) {
-                LOGGER.info(message("reconstruction.batches"), batches.size(), batchSize);
-            }
-
-            for (int i = 0; i < batches.size(); i++) {
-                CancellationSupport.checkCancelled();
-                var batch = batches.get(i);
-                LOGGER.info(message("processing.batch"), i + 1, batches.size());
-                try {
-                    long serFileSize = Files.size(serFile.toPath());
-                    long unitSd = System.nanoTime();
-                    var outputs = performImageReconstruction(converter, reader, 0, end, geometry, width, height, polynomial, current, totalImages, imageNamingStrategy, batch.toArray(new WorkflowState[0]));
-                    maybeProduceRedshiftDetectionImages(outputs.redshifts, width, height, reader, converter, geometry, polynomial, imageNamingStrategy, baseName);
-                    maybeGenerateEllermanBombSpectrumImages(converter, reader, geometry, width, height, polynomial, imageNamingStrategy, outputs.flares);
-                    if (redshifts == null && outputs.redshifts != null) {
-                        redshifts = new Redshifts(outputs.redshifts);
-                    }
-                    if (activeRegions == null && outputs.activeRegions != null) {
-                        activeRegions = outputs.activeRegions;
-                    }
-                    if (flares == null && outputs.flares != null) {
-                        flares = outputs.flares;
-                    }
-                    long ed = System.nanoTime();
-                    long time = ed - unitSd;
-                    double mbps = (serFileSize / 1024.0 / 1024.0) / (time / 1_000_000_000.0);
-                    LOGGER.info(String.format(Locale.US, message("reconstruction.mbs"), mbps));
-                } catch (Exception e) {
-                    throw new ProcessingException(e);
+            CancellationSupport.checkCancelled();
+            try {
+                long serFileSize = Files.size(serFile.toPath());
+                long sd = System.nanoTime();
+                var outputs = performImageReconstruction(converter, reader, 0, end, geometry, width, height, polynomial, current, totalImages, imageNamingStrategy, imageList.toArray(new WorkflowState[0]));
+                maybeProduceRedshiftDetectionImages(outputs.redshifts, width, height, reader, converter, geometry, polynomial, imageNamingStrategy, baseName);
+                maybeGenerateEllermanBombSpectrumImages(converter, reader, geometry, width, height, polynomial, imageNamingStrategy, outputs.flares);
+                if (redshifts == null && outputs.redshifts != null) {
+                    redshifts = new Redshifts(outputs.redshifts);
                 }
+                if (activeRegions == null && outputs.activeRegions != null) {
+                    activeRegions = outputs.activeRegions;
+                }
+                if (flares == null && outputs.flares != null) {
+                    flares = outputs.flares;
+                }
+                long time = System.nanoTime() - sd;
+                double mbps = (serFileSize / 1024.0 / 1024.0) / (time / 1_000_000_000.0);
+                LOGGER.info(String.format(Locale.US, message("reconstruction.mbs"), mbps));
+            } catch (Exception e) {
+                throw new ProcessingException(e);
             }
 
             onReconstructionComplete.run();
@@ -560,15 +549,6 @@ public class SolexVideoProcessor implements Broadcaster {
                 for (WorkflowState state : imageList) {
                     state.reconstructed().metadata().put(ActiveRegions.class, activeRegions);
                 }
-            }
-            try {
-                long serFileSize = Files.size(serFile.toPath());
-                long ed = System.nanoTime();
-                long time = ed - sd;
-                double mbps = (serFileSize / 1024.0 / 1024.0) / (time / 1_000_000_000.0);
-                LOGGER.info(String.format(Locale.US, message("global.reconstruction.mbs"), mbps));
-            } catch (IOException e) {
-                // ignore
             }
             LOGGER.info(message("processing.done.generate.images"));
             broadcast(ReconstructionDoneEvent.of(reader));
@@ -1160,20 +1140,6 @@ public class SolexVideoProcessor implements Broadcaster {
         return new FormattedDiskSpace(String.format("%.2f", diskSpace), unit);
     }
 
-    public static <T> List<List<T>> batches(List<T> source, int length) {
-        if (length <= 0) {
-            return List.of(source);
-        }
-        int size = source.size();
-        if (size == 0) {
-            return List.of();
-        }
-        int fullChunks = (size - 1) / length;
-        return IntStream.range(0, fullChunks + 1)
-                .mapToObj(n -> source.subList(n * length, n == fullChunks ? size : (n + 1) * length))
-                .toList();
-    }
-
     private void maybeProduceRedshiftDetectionImages(List<RedshiftArea> redshifts,
                                                      int width,
                                                      int height,
@@ -1695,9 +1661,9 @@ public class SolexVideoProcessor implements Broadcaster {
             phenomenaDetector.setDetectEllermanBombsOrFlares(detectEllermanBombs);
             phenomenaDetector.setDetectActiveRegions(detectActiveRegions);
         }
-        var reconstructedImages = new float[images.length][][];
+        var reconstructedImages = new ImagePlane[images.length];
         for (int i = 0; i < images.length; i++) {
-            reconstructedImages[i] = new float[totalLines][width];
+            reconstructedImages[i] = ImagePlane.allocate(width, totalLines);
         }
         var reconstructionOperation = newOperation(message("reconstruction"));
         var completedFrames = new AtomicInteger(0);
@@ -1756,7 +1722,7 @@ public class SolexVideoProcessor implements Broadcaster {
             for (int i = 0; i < images.length; i++) {
                 var state = images[i];
                 var reconstructedImage = reconstructedImages[i];
-                var recon = new ImageWrapper32(width, totalLines, reconstructedImage, MutableMap.of());
+                var recon = new ImageWrapper32(reconstructedImage, MutableMap.of());
                 state.recordResult(WorkflowResults.RECONSTRUCTED, recon);
                 state.recordResult(WorkflowResults.BORDERS, borders);
             }
@@ -2144,7 +2110,7 @@ public class SolexVideoProcessor implements Broadcaster {
     private void processSingleFrame(boolean internal,
                                     int width,
                                     int height,
-                                    float[][] outputBuffer,
+                                    ImagePlane output,
                                     int y,
                                     float[][] source,
                                     DoubleUnaryOperator p,
@@ -2153,6 +2119,7 @@ public class SolexVideoProcessor implements Broadcaster {
                                     boolean isJolexSer,
                                     TruncationDetails truncationDetails) {
         double[] line = new double[width];
+        var row = new float[width];
         var truncated = new boolean[width];
         // interpolation is NOT needed if the processed file is a Jolex SER truncated file,
         // because it has already been interpolated when the file was trimmed
@@ -2184,9 +2151,10 @@ public class SolexVideoProcessor implements Broadcaster {
                 value /= weightSum;
             }
 
-            outputBuffer[y][x] = (float) value;
+            row[x] = (float) value;
             line[x] = (float) value;
         }
+        output.setRow(y, row);
 
         if (!internal) {
             boolean display = processParams.extraParams().generateDebugImages() || processParams.requestedImages().isEnabled(GeneratedImageKind.RECONSTRUCTION);

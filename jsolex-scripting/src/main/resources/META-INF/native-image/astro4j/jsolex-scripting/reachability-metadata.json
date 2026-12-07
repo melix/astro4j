@@ -3046,7 +3046,7 @@
       "glob": "application.properties"
     },
     {
-      "glob": "atlasvi.txt"
+      "glob": "atlasvi.bin"
     },
     {
       "glob": "ch/qos/logback/classic/logback-classic-version.properties"
@@ -3103,7 +3103,7 @@
       "glob": "me/champeau/a4j/math/opencl/kernels/transform.cl"
     },
     {
-      "glob": "telluric.txt"
+      "glob": "telluric.bin"
     },
     {
       "glob": "version.txt"

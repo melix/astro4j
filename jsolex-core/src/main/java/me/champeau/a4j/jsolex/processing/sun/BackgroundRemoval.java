@@ -16,14 +16,15 @@
 package me.champeau.a4j.jsolex.processing.sun;
 
 import me.champeau.a4j.jsolex.processing.util.Constants;
+import me.champeau.a4j.jsolex.processing.util.Histogram;
 import me.champeau.a4j.math.image.ImagePlane;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.math.RowStrips;
 import me.champeau.a4j.math.regression.Ellipse;
 import org.apache.commons.math3.linear.LUDecomposition;
 import org.apache.commons.math3.linear.MatrixUtils;
+import org.apache.commons.math3.linear.QRDecomposition;
 import org.apache.commons.math3.linear.RealVector;
-import org.apache.commons.math3.stat.regression.OLSMultipleLinearRegression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -146,7 +147,7 @@ public class BackgroundRemoval {
         var pixels = image.pixels();
         var ellipse = image.findMetadata(Ellipse.class).orElse(null);
         var outsideDisk = ellipse == null ? 0 : estimateBackground(image, ellipse);
-        return blindBackgroundNeutralization(() -> copyWithoutZeroPixels(pixels, output), output, ellipse, () -> outsideDisk);
+        return blindBackgroundNeutralization(() -> copy(pixels, output), output, output, ellipse, () -> outsideDisk);
     }
 
     /**
@@ -160,77 +161,56 @@ public class BackgroundRemoval {
      * neutralized, in which case the output array holds the result of the last, rejected attempt
      */
     public static OptionalDouble blindBackgroundNeutralization(float[][] source, float[][] output, Ellipse ellipse) {
-        return blindBackgroundNeutralization(() -> replaceZeroPixels(source, output), output, ellipse, () -> estimateBackground(source, ellipse));
+        return blindBackgroundNeutralization(() -> { }, source, output, ellipse, () -> estimateBackground(source, ellipse));
     }
 
-    private static OptionalDouble blindBackgroundNeutralization(Runnable reset, float[][] data, Ellipse ellipse, DoubleSupplier outsideDisk) {
+    private static OptionalDouble blindBackgroundNeutralization(Runnable load, float[][] source, float[][] data, Ellipse ellipse, DoubleSupplier outsideDisk) {
         int bins = 64;
-        var averageBackground = blindBackgroundNeutralization(reset, data, ellipse, outsideDisk, bins);
+        var averageBackground = blindBackgroundNeutralization(load, source, data, ellipse, outsideDisk, bins);
         while (averageBackground.isEmpty() && bins < 1024) {
             bins *= 2;
-            averageBackground = blindBackgroundNeutralization(reset, data, ellipse, outsideDisk, bins);
+            averageBackground = blindBackgroundNeutralization(load, source, data, ellipse, outsideDisk, bins);
         }
         return averageBackground;
     }
 
-    private static OptionalDouble blindBackgroundNeutralization(Runnable reset, float[][] data, Ellipse ellipse, DoubleSupplier outsideDisk, int bins) {
-        reset.run();
-        var background = 0.8 * estimateBackgroundLevel(data, bins);
+    /**
+     * Pixels equal to zero are processed as if they had the lowest value of the image which
+     * is at least 1. They are replaced on the fly while the image is read, instead of in a
+     * pass of their own, except when the solar disk is known: the background level is then
+     * estimated from the pixels outside of the disk, once they are replaced.
+     */
+    private static OptionalDouble blindBackgroundNeutralization(Runnable load, float[][] source, float[][] data, Ellipse ellipse, DoubleSupplier outsideDisk, int bins) {
+        load.run();
+        var pixels = source;
+        if (ellipse != null) {
+            replaceZeroPixels(source, data);
+            pixels = data;
+        }
+        var statistics = PixelStatistics.of(pixels, bins);
+        var background = 0.8 * estimateBackgroundLevel(statistics.histogram());
         LOGGER.debug("Background neutralization level: {}", background);
         if (ellipse != null) {
             background = 0.8 * outsideDisk.getAsDouble();
         }
-        var height = data.length;
-        var width = data[0].length;
-        // Find samples for 2d order regression
-        int estimatedSamples = ((width / 8) + 1) * ((height / 8) + 1);
-        List<double[]> samples = new ArrayList<>(estimatedSamples);
-        List<Double> values = new ArrayList<>(estimatedSamples);
+        var model = new QuadraticBackground(data[0].length, data.length);
         var iterations = 10;
-        while (samples.size() < 16 && iterations-- > 0) {
-            for (int y = 0; y < height; y += 8) {
-                for (int x = 0; x < width; x += 8) {
-                    if (ellipse == null || !ellipse.isWithin(x, y)) {
-                        var value = data[y][x];
-                        if (value < background && value > 0) {
-                            // Include x^2, y^2, and xy terms
-                            samples.add(new double[]{x, y, x * x, y * y, x * y});
-                            values.add((double) value);
-                        }
-                    }
-                }
-            }
+        while (model.sampleCount() < 16 && iterations-- > 0) {
+            model.addSamples(pixels, statistics.lowest(), ellipse, background);
             background = 1.2 * background;
         }
 
-        if (samples.size() < 16) {
+        if (model.sampleCount() < 16) {
+            replaceZeroPixels(pixels, data);
             LOGGER.warn(message("cannot.perform.bg.neutralization"));
             return OptionalDouble.of(background);
         }
 
-        // Perform 2nd order fitting
         double avgBackground = 0;
         try {
-            var regression = new OLSMultipleLinearRegression();
-            regression.newSampleData(values.stream().mapToDouble(Double::doubleValue).toArray(), samples.toArray(new double[0][]));
-            double[] coefficients = regression.estimateRegressionParameters();
-
-            // Remove background using the regression model
-            avgBackground = RowStrips.sum(height, (yStart, yEnd) -> {
-                double partial = 0;
-                for (int y = yStart; y < yEnd; y++) {
-                    for (int x = 0; x < width; x++) {
-                        var value = data[y][x];
-                        var estimated = coefficients[0] + coefficients[1] * x + coefficients[2] * y
-                                + coefficients[3] * x * x + coefficients[4] * y * y
-                                + coefficients[5] * x * y;
-                        partial += estimated;
-                        data[y][x] = (float) Math.max(0, value - estimated);
-                    }
-                }
-                return partial;
-            }) / (width * height);
+            avgBackground = model.subtract(model.fit(), pixels, statistics.lowest(), data);
         } catch (Exception ex) {
+            replaceZeroPixels(pixels, data);
             LOGGER.warn(message("cannot.perform.bg.neutralization"));
         }
         if (avgBackground > 8 * background) {
@@ -238,6 +218,177 @@ public class BackgroundRemoval {
             return OptionalDouble.empty();
         }
         return OptionalDouble.of(avgBackground);
+    }
+
+    /**
+     * The lowest pixel which is at least 1, and the histogram of an image whose pixels
+     * equal to zero would have been replaced with this value.
+     */
+    private record PixelStatistics(float lowest, Histogram histogram) {
+        private record Strip(float lowest, int zeroPixels, Histogram.Builder histogram) {
+        }
+
+        static PixelStatistics of(float[][] pixels, int bins) {
+            var strips = RowStrips.map(pixels.length, (yStart, yEnd) -> {
+                var lowest = Float.MAX_VALUE;
+                var zeroPixels = 0;
+                var histogram = Histogram.builder(bins);
+                for (int y = yStart; y < yEnd; y++) {
+                    for (float v : pixels[y]) {
+                        if (v == 0) {
+                            zeroPixels++;
+                        } else {
+                            histogram.record(v);
+                            if (v >= 1 && v < lowest) {
+                                lowest = v;
+                            }
+                        }
+                    }
+                }
+                return new Strip(lowest, zeroPixels, histogram);
+            });
+            var lowest = Float.MAX_VALUE;
+            var zeroPixels = 0;
+            var histogram = Histogram.builder(bins);
+            for (var strip : strips) {
+                lowest = Math.min(lowest, strip.lowest());
+                zeroPixels += strip.zeroPixels();
+                histogram.add(strip.histogram());
+            }
+            if (zeroPixels > 0) {
+                histogram.record(lowest, zeroPixels);
+            }
+            return new PixelStatistics(lowest, histogram.build());
+        }
+    }
+
+    /**
+     * A second order polynomial of the coordinates of a pixel, fitted on one pixel out of 8
+     * in each direction by least squares.
+     * <p>
+     * The coordinates are scaled to [-1, 1], so that the fit only needs the sums of their
+     * powers, weighted or not by the pixels: no sample is stored. The sums are computed for
+     * each line then added in the order of the lines, so the result doesn't depend on the
+     * number of threads.
+     */
+    private static final class QuadraticBackground {
+        private static final int STEP = 8;
+        private static final int[][] EXPONENTS = {{0, 0}, {1, 0}, {0, 1}, {2, 0}, {0, 2}, {1, 1}};
+        private static final int POWERS = 5;
+        private static final int WEIGHTED_POWERS = 3;
+
+        private final int width;
+        private final int height;
+        private final double[] scaledX;
+        private final double[][] lineSums;
+        private final int[] lineSamples;
+
+        QuadraticBackground(int width, int height) {
+            this.width = width;
+            this.height = height;
+            this.scaledX = new double[width];
+            for (int x = 0; x < width; x++) {
+                scaledX[x] = scaled(x, width);
+            }
+            var lines = (height + STEP - 1) / STEP;
+            this.lineSums = new double[lines][POWERS + WEIGHTED_POWERS];
+            this.lineSamples = new int[lines];
+        }
+
+        private static double scaled(int coordinate, int size) {
+            return (coordinate - (size - 1) / 2d) / (size / 2d);
+        }
+
+        long sampleCount() {
+            long count = 0;
+            for (int samples : lineSamples) {
+                count += samples;
+            }
+            return count;
+        }
+
+        void addSamples(float[][] pixels, float lowest, Ellipse ellipse, double limit) {
+            RowStrips.forEach(lineSums.length, (lineStart, lineEnd) -> {
+                for (int line = lineStart; line < lineEnd; line++) {
+                    var y = STEP * line;
+                    var row = pixels[y];
+                    var sums = lineSums[line];
+                    var samples = 0;
+                    for (int x = 0; x < width; x += STEP) {
+                        if (ellipse == null || !ellipse.isWithin(x, y)) {
+                            var value = row[x] == 0 ? lowest : row[x];
+                            if (value < limit && value > 0) {
+                                var power = 1d;
+                                for (int i = 0; i < POWERS; i++) {
+                                    sums[i] += power;
+                                    if (i < WEIGHTED_POWERS) {
+                                        sums[POWERS + i] += value * power;
+                                    }
+                                    power *= scaledX[x];
+                                }
+                                samples++;
+                            }
+                        }
+                    }
+                    lineSamples[line] += samples;
+                }
+            });
+        }
+
+        double[] fit() {
+            var moments = new double[POWERS][POWERS];
+            var weightedMoments = new double[WEIGHTED_POWERS][WEIGHTED_POWERS];
+            for (int line = 0; line < lineSums.length; line++) {
+                var sums = lineSums[line];
+                var scaledY = scaled(STEP * line, height);
+                var power = 1d;
+                for (int j = 0; j < POWERS; j++) {
+                    for (int i = 0; i + j < POWERS; i++) {
+                        moments[i][j] += power * sums[i];
+                        if (i + j < WEIGHTED_POWERS) {
+                            weightedMoments[i][j] += power * sums[POWERS + i];
+                        }
+                    }
+                    power *= scaledY;
+                }
+            }
+            var terms = EXPONENTS.length;
+            var matrix = new double[terms][terms];
+            var vector = new double[terms];
+            for (int a = 0; a < terms; a++) {
+                vector[a] = weightedMoments[EXPONENTS[a][0]][EXPONENTS[a][1]];
+                for (int b = 0; b < terms; b++) {
+                    matrix[a][b] = moments[EXPONENTS[a][0] + EXPONENTS[b][0]][EXPONENTS[a][1] + EXPONENTS[b][1]];
+                }
+            }
+            return new QRDecomposition(MatrixUtils.createRealMatrix(matrix)).getSolver().solve(MatrixUtils.createRealVector(vector)).toArray();
+        }
+
+        double subtract(double[] coefficients, float[][] pixels, float lowest, float[][] output) {
+            var lineTotals = new double[height];
+            RowStrips.forEach(height, (yStart, yEnd) -> {
+                for (int y = yStart; y < yEnd; y++) {
+                    var scaledY = scaled(y, height);
+                    var constant = coefficients[0] + (coefficients[2] + coefficients[4] * scaledY) * scaledY;
+                    var slope = coefficients[1] + coefficients[5] * scaledY;
+                    var row = pixels[y];
+                    var outputRow = output[y];
+                    double total = 0;
+                    for (int x = 0; x < width; x++) {
+                        var value = row[x] == 0 ? lowest : row[x];
+                        var estimated = constant + (slope + coefficients[3] * scaledX[x]) * scaledX[x];
+                        total += estimated;
+                        outputRow[x] = (float) Math.max(0, value - estimated);
+                    }
+                    lineTotals[y] = total;
+                }
+            });
+            double total = 0;
+            for (double lineTotal : lineTotals) {
+                total += lineTotal;
+            }
+            return total / ((double) width * height);
+        }
     }
 
     /**
@@ -559,32 +710,36 @@ public class BackgroundRemoval {
         return new ImageWrapper32(image.width(), image.height(), data, new LinkedHashMap<>(image.metadata()));
     }
 
-    private static void copyWithoutZeroPixels(ImagePlane source, float[][] output) {
+    private static void copy(ImagePlane source, float[][] output) {
         for (int y = 0; y < output.length; y++) {
             source.getRow(y, output[y]);
         }
-        replaceZeroPixels(output, output);
     }
 
     private static void replaceZeroPixels(float[][] source, float[][] output) {
         int height = source.length;
         int width = source[0].length;
-        var minValue = Float.MAX_VALUE;
-        for (var line : source) {
-            for (float v : line) {
-                if (v >= 1 && v < minValue) {
-                    minValue = v;
+        var minValue = (float) RowStrips.min(height, (yStart, yEnd) -> {
+            var min = Float.MAX_VALUE;
+            for (int y = yStart; y < yEnd; y++) {
+                for (float v : source[y]) {
+                    if (v >= 1 && v < min) {
+                        min = v;
+                    }
                 }
             }
-        }
-        for (int y = 0; y < height; y++) {
-            var sourceLine = source[y];
-            var outputLine = output[y];
-            for (int x = 0; x < width; x++) {
-                float v = sourceLine[x];
-                outputLine[x] = (v == 0) ? minValue : v;
+            return min;
+        });
+        RowStrips.forEach(height, (yStart, yEnd) -> {
+            for (int y = yStart; y < yEnd; y++) {
+                var sourceLine = source[y];
+                var outputLine = output[y];
+                for (int x = 0; x < width; x++) {
+                    float v = sourceLine[x];
+                    outputLine[x] = (v == 0) ? minValue : v;
+                }
             }
-        }
+        });
     }
 
     /**
