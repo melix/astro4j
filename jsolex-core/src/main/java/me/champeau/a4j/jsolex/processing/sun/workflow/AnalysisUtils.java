@@ -154,8 +154,18 @@ public class AnalysisUtils {
      * @return the estimated background level
      */
     public static float estimateBackgroundLevel(float[][] data, int bins) {
-        var h = Histogram.of(data, bins);
-        var values = h.values();
+        return estimateBackgroundLevel(Histogram.of(data, bins));
+    }
+
+    /**
+     * Estimates the background level from the histogram of an image.
+     *
+     * @param histogram the histogram of the image
+     * @return the estimated background level
+     */
+    public static float estimateBackgroundLevel(Histogram histogram) {
+        var values = histogram.values();
+        var bins = values.length;
         float cur = values[0];
         int idx = 0;
         for (int i = 1; i < values.length; i++) {

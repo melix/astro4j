@@ -151,9 +151,13 @@ public record Histogram(
         }
 
         public void record(float pixel) {
-            pixelCount++;
+            record(pixel, 1);
+        }
+
+        public void record(float pixel, int count) {
+            pixelCount += count;
             int i = Math.max(0, Math.min(bins - 1, Math.round(pixel * bins / Constants.MAX_PIXEL_VALUE)));
-            buckets[i]++;
+            buckets[i] += count;
             if (i > maxValue) {
                 maxValue = i;
             }
