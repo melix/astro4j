@@ -188,17 +188,26 @@ public class BackgroundRemoval {
         List<Double> values = new ArrayList<>(estimatedSamples);
         var iterations = 10;
         while (samples.size() < 16 && iterations-- > 0) {
-            for (int y = 0; y < height; y += 8) {
-                for (int x = 0; x < width; x += 8) {
-                    if (ellipse == null || !ellipse.isWithin(x, y)) {
-                        var value = data[y][x];
-                        if (value < background && value > 0) {
-                            // Include x^2, y^2, and xy terms
-                            samples.add(new double[]{x, y, x * x, y * y, x * y});
-                            values.add((double) value);
+            var limit = background;
+            var strips = RowStrips.map((height + 7) / 8, (rowStart, rowEnd) -> {
+                var strip = new RegressionSamples(new ArrayList<>(), new ArrayList<>());
+                for (int y = 8 * rowStart; y < 8 * rowEnd; y += 8) {
+                    for (int x = 0; x < width; x += 8) {
+                        if (ellipse == null || !ellipse.isWithin(x, y)) {
+                            var value = data[y][x];
+                            if (value < limit && value > 0) {
+                                // Include x^2, y^2, and xy terms
+                                strip.terms().add(new double[]{x, y, x * x, y * y, x * y});
+                                strip.values().add((double) value);
+                            }
                         }
                     }
                 }
+                return strip;
+            });
+            for (var strip : strips) {
+                samples.addAll(strip.terms());
+                values.addAll(strip.values());
             }
             background = 1.2 * background;
         }
@@ -569,22 +578,30 @@ public class BackgroundRemoval {
     private static void replaceZeroPixels(float[][] source, float[][] output) {
         int height = source.length;
         int width = source[0].length;
-        var minValue = Float.MAX_VALUE;
-        for (var line : source) {
-            for (float v : line) {
-                if (v >= 1 && v < minValue) {
-                    minValue = v;
+        var minValue = (float) RowStrips.min(height, (yStart, yEnd) -> {
+            var min = Float.MAX_VALUE;
+            for (int y = yStart; y < yEnd; y++) {
+                for (float v : source[y]) {
+                    if (v >= 1 && v < min) {
+                        min = v;
+                    }
                 }
             }
-        }
-        for (int y = 0; y < height; y++) {
-            var sourceLine = source[y];
-            var outputLine = output[y];
-            for (int x = 0; x < width; x++) {
-                float v = sourceLine[x];
-                outputLine[x] = (v == 0) ? minValue : v;
+            return min;
+        });
+        RowStrips.forEach(height, (yStart, yEnd) -> {
+            for (int y = yStart; y < yEnd; y++) {
+                var sourceLine = source[y];
+                var outputLine = output[y];
+                for (int x = 0; x < width; x++) {
+                    float v = sourceLine[x];
+                    outputLine[x] = (v == 0) ? minValue : v;
+                }
             }
-        }
+        });
+    }
+
+    private record RegressionSamples(List<double[]> terms, List<Double> values) {
     }
 
     /**

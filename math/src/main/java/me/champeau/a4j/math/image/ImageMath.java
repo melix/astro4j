@@ -459,25 +459,27 @@ public interface ImageMath {
         var kcy = kHeight / 2;
         var factor = kernel.factor();
 
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                float sum = 0;
-                for (int ky = 0; ky < kHeight; ky++) {
-                    int sy = y + ky - kcy;
-                    sy = Math.clamp(sy, 0, height - 1);
-                    var kernelRow = krows[ky];
-                    var sourceRow = source[sy];
-                    for (int kx = 0; kx < kWidth; kx++) {
-                        int sx = x + kx - kcx;
-                        sx = Math.clamp(sx, 0, width - 1);
-                        sum += kernelRow[kx] * sourceRow[sx];
+        RowStrips.forEach(height, (yStart, yEnd) -> {
+            for (int y = yStart; y < yEnd; y++) {
+                for (int x = 0; x < width; x++) {
+                    float sum = 0;
+                    for (int ky = 0; ky < kHeight; ky++) {
+                        int sy = y + ky - kcy;
+                        sy = Math.clamp(sy, 0, height - 1);
+                        var kernelRow = krows[ky];
+                        var sourceRow = source[sy];
+                        for (int kx = 0; kx < kWidth; kx++) {
+                            int sx = x + kx - kcx;
+                            sx = Math.clamp(sx, 0, width - 1);
+                            sum += kernelRow[kx] * sourceRow[sx];
+                        }
                     }
-                }
 
-                var val = sum * factor;
-                output[y][x] = val;
+                    var val = sum * factor;
+                    output[y][x] = val;
+                }
             }
-        }
+        });
 
         return output;
     }

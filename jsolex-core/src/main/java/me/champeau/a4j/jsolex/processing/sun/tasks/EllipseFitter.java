@@ -27,6 +27,7 @@ import me.champeau.a4j.jsolex.processing.util.ImageWrapper;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
 import me.champeau.a4j.jsolex.processing.util.MutableMap;
 import me.champeau.a4j.math.Point2D;
+import me.champeau.a4j.math.RowStrips;
 import me.champeau.a4j.math.image.BlurKernel;
 import me.champeau.a4j.math.image.Image;
 import me.champeau.a4j.math.image.ImageMath;
@@ -90,7 +91,7 @@ public class EllipseFitter {
      * @param operation the progress operation
      * @param processParams the process parameters, or null for the standard detection without debug images
      * @param debugImagesEmitter the emitter for debug images, or null if they are not needed
-     * @param smoothing the smoothing applied to the image before looking for the limb
+     * @param smoothing the smoothing applied to the image before looking for the limb, whose result may be modified
      */
     public EllipseFitter(Broadcaster broadcaster,
                          ProgressOperation operation,
@@ -141,9 +142,8 @@ public class EllipseFitter {
             level = averageBackground.orElse(0);
             LOGGER.debug("Background level was {}", level);
         } while (Math.abs(previous - level) / Math.max(previous, level) > 0.02 && iterations++ < 16);
-        var preprocessed = new ImageWrapper32(width, height, current, MutableMap.of());
-        LinearStrechingStrategy.DEFAULT.stretch(preprocessed);
-        return fitEllipse(preprocessed);
+        LinearStrechingStrategy.DEFAULT.stretch(current);
+        return fitEllipse(current);
     }
 
     /**
@@ -173,9 +173,10 @@ public class EllipseFitter {
                 .collect(Collectors.toList());
     }
 
-    private Result fitEllipse(ImageWrapper32 preprocessed) {
-        var magnitudes = preprocessed.pixels().toArray();
-        var center = new Point2D(preprocessed.width() / 2d, preprocessed.height() / 2d);
+    private Result fitEllipse(float[][] magnitudes) {
+        var height = magnitudes.length;
+        var width = magnitudes[0].length;
+        var center = new Point2D(width / 2d, height / 2d);
         broadcaster.broadcast(operation.update(0, message("fitting.ellipse")));
         var samples = isSaturatedDiskMode() ? findSamplesAtStrongestChange(magnitudes) : findSamplesUsingDynamicSensitivity(magnitudes);
         samples = decimate(samples, center);
@@ -209,7 +210,7 @@ public class EllipseFitter {
         broadcaster.broadcast(operation.complete());
         var result = new Result(ellipse, samples);
         if (processParams != null && processParams.extraParams().generateDebugImages()) {
-            produceEdgeDetectionImage(result, preprocessed);
+            produceEdgeDetectionImage(result, new ImageWrapper32(width, height, magnitudes, MutableMap.of()));
         }
         return result;
     }
@@ -422,43 +423,53 @@ public class EllipseFitter {
     private void scan(Collection<Point2D> samples, double minLimit, int width, int height, float[][] magnitudes, boolean scanInYDirection, int minX, int maxX, int minY, int maxY) {
         var first = scanInYDirection ? minX : minY;
         var last = scanInYDirection ? maxX : maxY;
-        for (int i = scanInYDirection ? minY : minX; i < (scanInYDirection ? maxY : maxX); i++) {
-            double min = -1;
-            double max = -1;
-            for (int j = first; j < last; j++) {
-                int x = scanInYDirection ? j : i;
-                int y = scanInYDirection ? i : j;
-                var mag = magnitudes[y][x];
-                if (min < 0 && mag > minLimit) {
-                    var index = scanInYDirection ? x : y;
-                    if (j > first) {
-                        var previous = scanInYDirection ? magnitudes[y][x - 1] : magnitudes[y - 1][x];
-                        min = interpolateCrossing(index - 1, previous, index, mag, minLimit);
-                    } else {
-                        min = index;
+        var start = scanInYDirection ? minY : minX;
+        var count = (scanInYDirection ? maxY : maxX) - start;
+        var mins = new double[count];
+        var maxs = new double[count];
+        RowStrips.forEach(count, (from, to) -> {
+            for (int k = from; k < to; k++) {
+                int i = start + k;
+                double min = -1;
+                double max = -1;
+                for (int j = first; j < last; j++) {
+                    int x = scanInYDirection ? j : i;
+                    int y = scanInYDirection ? i : j;
+                    var mag = magnitudes[y][x];
+                    if (min < 0 && mag > minLimit) {
+                        var index = scanInYDirection ? x : y;
+                        if (j > first) {
+                            var previous = scanInYDirection ? magnitudes[y][x - 1] : magnitudes[y - 1][x];
+                            min = interpolateCrossing(index - 1, previous, index, mag, minLimit);
+                        } else {
+                            min = index;
+                        }
+                    }
+                    mag = scanInYDirection ? magnitudes[y][(width - x - 1)] : magnitudes[(height - y - 1)][x];
+                    if (max < 0 && mag > minLimit) {
+                        var index = scanInYDirection ? (width - x - 1) : (height - y - 1);
+                        if (j > first) {
+                            var previous = scanInYDirection ? magnitudes[y][index + 1] : magnitudes[index + 1][x];
+                            max = interpolateCrossing(index + 1, previous, index, mag, minLimit);
+                        } else {
+                            max = index;
+                        }
+                    }
+                    if (min >= 0 && max >= 0) {
+                        break;
                     }
                 }
-                mag = scanInYDirection ? magnitudes[y][(width - x - 1)] : magnitudes[(height - y - 1)][x];
-                if (max < 0 && mag > minLimit) {
-                    var index = scanInYDirection ? (width - x - 1) : (height - y - 1);
-                    if (j > first) {
-                        var previous = scanInYDirection ? magnitudes[y][index + 1] : magnitudes[index + 1][x];
-                        max = interpolateCrossing(index + 1, previous, index, mag, minLimit);
-                    } else {
-                        max = index;
-                    }
-                }
-                if (min >= 0 && max >= 0) {
-                    break;
-                }
+                mins[k] = min;
+                maxs[k] = max;
             }
-            if (min >= 0) {
-                var candidate = scanInYDirection ? new Point2D(min, i) : new Point2D(i, min);
-                samples.add(candidate);
+        });
+        for (int k = 0; k < count; k++) {
+            int i = start + k;
+            if (mins[k] >= 0) {
+                samples.add(scanInYDirection ? new Point2D(mins[k], i) : new Point2D(i, mins[k]));
             }
-            if (max >= 0) {
-                var candidate = scanInYDirection ? new Point2D(max, i) : new Point2D(i, max);
-                samples.add(candidate);
+            if (maxs[k] >= 0) {
+                samples.add(scanInYDirection ? new Point2D(maxs[k], i) : new Point2D(i, maxs[k]));
             }
         }
     }
@@ -517,31 +528,73 @@ public class EllipseFitter {
 
     private static Image truncate(Image image) {
         var data = image.data();
-        var stats = statsOf(data);
-        var minNonZero = stats.minNonZero();
         var height = image.height();
         var width = image.width();
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                float v = data[y][x];
-                if (v == 0) {
-                    data[y][x] = minNonZero;
+        var minNonZero = (float) RowStrips.min(height, (yStart, yEnd) -> {
+            var min = Float.MAX_VALUE;
+            for (int y = yStart; y < yEnd; y++) {
+                for (float v : data[y]) {
+                    if (v > 0) {
+                        min = Math.min(min, v);
+                    }
                 }
             }
-        }
+            return min;
+        });
+        RowStrips.forEach(height, (yStart, yEnd) -> {
+            for (int y = yStart; y < yEnd; y++) {
+                var line = data[y];
+                for (int x = 0; x < width; x++) {
+                    if (line[x] == 0) {
+                        line[x] = minNonZero;
+                    }
+                }
+            }
+        });
         return image;
     }
 
     static Stats statsOf(float[][] array) {
+        var height = array.length;
+        var lineTotals = new double[height];
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
         float minNonZero = Float.MAX_VALUE;
-        double sum = 0;
-
+        for (var strip : RowStrips.map(height, (yStart, yEnd) -> extremesOf(array, yStart, yEnd, lineTotals))) {
+            min = Math.min(min, strip.min());
+            max = Math.max(max, strip.max());
+            minNonZero = Math.min(minNonZero, strip.minNonZero());
+        }
         long n = 0;
-        for (float[] line : array) {
+        double sum = 0;
+        for (int y = 0; y < height; y++) {
+            n += array[y].length;
+            sum += lineTotals[y];
+        }
+        double average = sum / n;
+        RowStrips.forEach(height, (yStart, yEnd) -> {
+            for (int y = yStart; y < yEnd; y++) {
+                double lineSquares = 0;
+                for (float v : array[y]) {
+                    lineSquares += (v - average) * (v - average);
+                }
+                lineTotals[y] = lineSquares;
+            }
+        });
+        double squares = 0;
+        for (int y = 0; y < height; y++) {
+            squares += lineTotals[y];
+        }
+        return new Stats((float) average, (float) Math.sqrt(squares / (n - 1)), min, max, minNonZero);
+    }
+
+    private static Extremes extremesOf(float[][] array, int yStart, int yEnd, double[] lineSums) {
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        float minNonZero = Float.MAX_VALUE;
+        for (int y = yStart; y < yEnd; y++) {
             double lineSum = 0;
-            for (float v : line) {
+            for (float v : array[y]) {
                 lineSum += v;
                 min = Math.min(min, v);
                 max = Math.max(max, v);
@@ -549,19 +602,12 @@ public class EllipseFitter {
                     minNonZero = Math.min(minNonZero, v);
                 }
             }
-            n += line.length;
-            sum += lineSum;
+            lineSums[y] = lineSum;
         }
-        double average = sum / n;
-        double squares = 0;
-        for (float[] line : array) {
-            double lineSquares = 0;
-            for (float v : line) {
-                lineSquares += (v - average) * (v - average);
-            }
-            squares += lineSquares;
-        }
-        return new Stats((float) average, (float) Math.sqrt(squares / (n - 1)), min, max, minNonZero);
+        return new Extremes(min, max, minNonZero);
+    }
+
+    private record Extremes(float min, float max, float minNonZero) {
     }
 
     record Stats(float avg, float stddev, float min, float max, float minNonZero) {
