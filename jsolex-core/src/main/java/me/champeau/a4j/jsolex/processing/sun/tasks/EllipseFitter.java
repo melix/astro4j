@@ -532,36 +532,39 @@ public class EllipseFitter {
         return image;
     }
 
-    private static Stats statsOf(float[][] array) {
+    static Stats statsOf(float[][] array) {
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
         float minNonZero = Float.MAX_VALUE;
-        float sum = 0.0f;
+        double sum = 0;
 
-        int n = 0;
+        long n = 0;
         for (float[] line : array) {
+            double lineSum = 0;
             for (float v : line) {
-                n++;
-                sum += v;
+                lineSum += v;
                 min = Math.min(min, v);
                 max = Math.max(max, v);
                 if (v > 0) {
                     minNonZero = Math.min(minNonZero, v);
                 }
             }
+            n += line.length;
+            sum += lineSum;
         }
-        float average = sum / n;
-        float stddev = 0;
+        double average = sum / n;
+        double squares = 0;
         for (float[] line : array) {
+            double lineSquares = 0;
             for (float v : line) {
-                stddev += (v - average) * (v - average);
+                lineSquares += (v - average) * (v - average);
             }
+            squares += lineSquares;
         }
-        stddev = (float) Math.sqrt(stddev / (n - 1));
-        return new Stats(average, stddev, min, max, minNonZero);
+        return new Stats((float) average, (float) Math.sqrt(squares / (n - 1)), min, max, minNonZero);
     }
 
-    private record Stats(float avg, float stddev, float min, float max, float minNonZero) {
+    record Stats(float avg, float stddev, float min, float max, float minNonZero) {
 
     }
 
