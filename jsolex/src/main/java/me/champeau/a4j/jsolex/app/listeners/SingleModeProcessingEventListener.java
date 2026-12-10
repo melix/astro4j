@@ -497,7 +497,6 @@ public class SingleModeProcessingEventListener implements ProcessingEventListene
             return;
         }
         var imageView = reconstructionView.getSolarView();
-        imageView.resetZoom();
         var image = (WritableImage) imageView.getImage();
         var pixelformat = PixelFormat.getByteBgraPreInstance();
         var spectrumImage = (WritableImage) reconstructionView.getSpectrumView().getImage();
@@ -513,6 +512,7 @@ public class SingleModeProcessingEventListener implements ProcessingEventListene
                         var spectrumBuffer = SpectrumImageConverter.convertSpectrumImage(spectrum);
                         FxUtils.runLater(() -> {
                             try {
+                                imageView.resetZoom();
                                 spectrumImage.getPixelWriter().setPixels(
                                         0, 0,
                                         spectrum.width(), spectrum.height(),
