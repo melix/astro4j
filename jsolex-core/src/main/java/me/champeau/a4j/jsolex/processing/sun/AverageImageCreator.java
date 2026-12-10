@@ -19,19 +19,17 @@ import me.champeau.a4j.jsolex.processing.event.ProgressOperation;
 import me.champeau.a4j.jsolex.processing.util.ParallelExecutor;
 import me.champeau.a4j.jsolex.processing.util.ProcessingLogContext;
 import me.champeau.a4j.jsolex.processing.util.ProcessingException;
+import me.champeau.a4j.math.RowStrips;
 import me.champeau.a4j.math.image.ImageMath;
 import me.champeau.a4j.ser.ImageGeometry;
 import me.champeau.a4j.ser.SerFileReader;
 import me.champeau.a4j.ser.bayer.ImageConverter;
 
-import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 
 import static me.champeau.a4j.jsolex.processing.util.Constants.message;
 
@@ -101,129 +99,45 @@ public class AverageImageCreator {
     public void computeAverageImage(SerFileReader reader) {
         int frameCount = reader.header().frameCount();
         ImageGeometry geometry = reader.header().geometry();
-        var limbDetectionMessage = message("computing.average.image.limb.detect");
-        var imageMath = ImageMath.newCpuInstance();
         int height = geometry.height();
         int width = geometry.width();
-        var progressOperation = rootOperation.createChild(limbDetectionMessage);
+        var progressOperation = rootOperation.createChild(message("computing.average.image.limb.detect"));
         var sampleFrameIds = sampleFrameIds(frameCount);
-        int sampleCount = sampleFrameIds.size();
-        double totalFrames = sampleCount + frameCount;
-        var maxima = findMaximaBySampling(reader, sampleFrameIds, totalFrames, progressOperation, geometry, imageMath);
-        var threshold = FRAME_INCLUSION_THRESHOLD * maxima.frameMean();
-        var offDiskThreshold = OFF_DISK_THRESHOLD * maxima.columnMean();
-
-        // Per-thread sum accumulators (double precision to avoid overflow) to eliminate lock contention
-        var accumulators = new ConcurrentLinkedQueue<double[][]>();
-        var counters = new ConcurrentLinkedQueue<int[]>();
-        var localAccumulator = ThreadLocal.withInitial(() -> {
-            var sum = new double[height][width];
-            accumulators.add(sum);
-            var count = new int[]{0};
-            counters.add(count);
-            return new Object[]{sum, count};
-        });
-
-        // Per-lane pre-allocated conversion buffer: each lane in a batch owns
-        // buffers[k] for its conversion. The next batch reuses the same buffers.
-        int laneCount = IO_PARALLELISM;
-        var buffers = new float[laneCount][][];
-        for (int k = 0; k < laneCount; k++) {
-            buffers[k] = new float[height][width];
-        }
-        // Each lane also owns its off-disk accumulator
-        var offDiskSums = computeOffDiskAverage ? new double[laneCount][height][width] : null;
-        var offDiskCounts = new int[laneCount];
-        var columnSums = new double[laneCount][width];
-        try (var ioExecutor = ParallelExecutor.newExecutor(IO_PARALLELISM)) {
-            reader.seekFrame(0);
-            for (int batchStart = 0; batchStart < frameCount; batchStart += laneCount) {
-                int batchEnd = Math.min(batchStart + laneCount, frameCount);
-                int batchSize = batchEnd - batchStart;
-                var frameDataBatch = new ByteBuffer[batchSize];
-                for (int k = 0; k < batchSize; k++) {
-                    int frameId = batchStart + k;
-                    broadcaster.broadcast(progressOperation.update((sampleCount + frameId) / totalFrames));
-                    frameDataBatch[k] = reader.currentFrame().data();
-                    reader.nextFrame();
-                }
-                var latch = new CountDownLatch(batchSize);
-                for (int k = 0; k < batchSize; k++) {
-                    int lane = k;
-                    int frameId = batchStart + k;
-                    ProcessingLogContext.submit(ioExecutor, () -> {
-                        try {
-                            var buffer = buffers[lane];
-                            imageConverter.convert(frameId, frameDataBatch[lane], geometry, buffer);
-                            var frameAvg = imageMath.averageOf(buffer);
-                            if (frameAvg > threshold) {
-                                var local = localAccumulator.get();
-                                var count = (int[]) local[1];
-                                accumulate((double[][]) local[0], buffer);
-                                count[0]++;
-                            }
-                            if (offDiskSums != null && maxColumnMean(buffer, columnSums[lane]) < offDiskThreshold) {
-                                accumulate(offDiskSums[lane], buffer);
-                                offDiskCounts[lane]++;
-                            }
-                        } finally {
-                            latch.countDown();
-                        }
-                    });
-                }
-                latch.await();
+        var allFrameIds = IntStream.range(0, frameCount).toArray();
+        double totalFrames = sampleFrameIds.length + frameCount;
+        var average = new FrameSum(width, height);
+        var offDisk = computeOffDiskAverage ? new FrameSum(width, height) : null;
+        try (var executor = ParallelExecutor.newExecutor(IO_PARALLELISM)) {
+            var batch = new FrameBatch(reader, executor, progressOperation, totalFrames);
+            float maxFrameMean = 0f;
+            float maxColumnMean = 0f;
+            for (int start = 0; start < sampleFrameIds.length; start += IO_PARALLELISM) {
+                batch.convert(sampleFrameIds, start, 0);
+                maxFrameMean = Math.max(maxFrameMean, batch.maxFrameMean());
+                maxColumnMean = Math.max(maxColumnMean, batch.maxColumnMean());
             }
+            var threshold = FRAME_INCLUSION_THRESHOLD * maxFrameMean;
+            var offDiskThreshold = OFF_DISK_THRESHOLD * maxColumnMean;
+            for (int start = 0; start < frameCount; start += IO_PARALLELISM) {
+                batch.convert(allFrameIds, start, sampleFrameIds.length);
+                average.add(batch, lane -> batch.frameMeans[lane] > threshold);
+                if (offDisk != null) {
+                    offDisk.add(batch, lane -> batch.maxColumnMeans[lane] < offDiskThreshold);
+                }
+            }
+            reader.seekFirst();
         } catch (Exception ex) {
             throw ProcessingException.wrap(ex);
         } finally {
             broadcaster.broadcast(progressOperation.complete());
         }
-
-        int totalCount = 0;
-        for (var count : counters) {
-            totalCount += count[0];
-        }
-        averageImage = totalCount > 0 ? merge(accumulators, totalCount, width, height) : new float[height][width];
-        if (offDiskSums != null) {
-            int offDiskCount = Arrays.stream(offDiskCounts).sum();
-            offDiskAverage = offDiskCount > 0 ? new OffDiskAverage(merge(Arrays.asList(offDiskSums), offDiskCount, width, height), offDiskCount) : null;
+        averageImage = average.toAverage();
+        if (offDisk != null) {
+            offDiskAverage = offDisk.count > 0 ? new OffDiskAverage(offDisk.toAverage(), offDisk.count) : null;
         }
     }
 
-    private static void accumulate(double[][] sum, float[][] frame) {
-        for (int y = 0; y < frame.length; y++) {
-            var sumRow = sum[y];
-            var frameRow = frame[y];
-            for (int x = 0; x < frameRow.length; x++) {
-                sumRow[x] += frameRow[x];
-            }
-        }
-    }
-
-    private static float[][] merge(Iterable<double[][]> sums, int count, int width, int height) {
-        var merged = new double[height][width];
-        for (var sum : sums) {
-            for (int y = 0; y < height; y++) {
-                var mergedRow = merged[y];
-                var sumRow = sum[y];
-                for (int x = 0; x < width; x++) {
-                    mergedRow[x] += sumRow[x];
-                }
-            }
-        }
-        var average = new float[height][width];
-        double invCount = 1.0 / count;
-        for (int y = 0; y < height; y++) {
-            var averageRow = average[y];
-            var mergedRow = merged[y];
-            for (int x = 0; x < width; x++) {
-                averageRow[x] = (float) (mergedRow[x] * invCount);
-            }
-        }
-        return average;
-    }
-
-    private static float maxColumnMean(float[][] frame, double[] columnSums) {
+    private static float computeMaxColumnMean(float[][] frame, double[] columnSums) {
         Arrays.fill(columnSums, 0);
         for (var row : frame) {
             for (int x = 0; x < row.length; x++) {
@@ -237,76 +151,132 @@ public class AverageImageCreator {
         return (float) (max / frame.length);
     }
 
-    private static List<Integer> sampleFrameIds(int frameCount) {
+    private static int[] sampleFrameIds(int frameCount) {
         var sampling = Math.max(10, frameCount / 100);
-        var sampleFrameIds = new ArrayList<Integer>();
-        for (int i = 0; i < frameCount; i += sampling) {
-            sampleFrameIds.add(i);
-        }
-        return sampleFrameIds;
+        return IntStream.iterate(0, i -> i < frameCount, i -> i + sampling).toArray();
     }
 
-    private SampledMaxima findMaximaBySampling(SerFileReader reader, List<Integer> sampleFrameIds, double totalFrames, ProgressOperation progressOperation, ImageGeometry geometry, ImageMath imageMath) {
-        var maxMean = new float[]{0f};
-        var maxColumnMean = new float[]{0f};
-        var maxLock = new ReentrantLock();
-        int height = geometry.height();
-        int width = geometry.width();
-        int sampleCount = sampleFrameIds.size();
-        int laneCount = IO_PARALLELISM;
-        var buffers = new float[laneCount][][];
-        for (int k = 0; k < laneCount; k++) {
-            buffers[k] = new float[height][width];
+    /**
+     * A group of frames which are converted in parallel, each one in its own buffer.
+     * The buffers are reused from one group to the next.
+     */
+    private final class FrameBatch {
+        private final SerFileReader reader;
+        private final ParallelExecutor executor;
+        private final ProgressOperation progressOperation;
+        private final double totalFrames;
+        private final ImageGeometry geometry;
+        private final ImageMath imageMath = ImageMath.newCpuInstance();
+        private final float[][][] frames;
+        private final double[][] columnSums;
+        private final float[] frameMeans = new float[IO_PARALLELISM];
+        private final float[] maxColumnMeans = new float[IO_PARALLELISM];
+        private final boolean[] converted = new boolean[IO_PARALLELISM];
+        private int size;
+
+        private FrameBatch(SerFileReader reader, ParallelExecutor executor, ProgressOperation progressOperation, double totalFrames) {
+            this.reader = reader;
+            this.executor = executor;
+            this.progressOperation = progressOperation;
+            this.totalFrames = totalFrames;
+            this.geometry = reader.header().geometry();
+            this.frames = new float[IO_PARALLELISM][geometry.height()][geometry.width()];
+            this.columnSums = computeOffDiskAverage ? new double[IO_PARALLELISM][geometry.width()] : null;
         }
-        var columnSums = new double[laneCount][width];
-        try (var executor = ParallelExecutor.newExecutor(IO_PARALLELISM)) {
-            for (int batchStart = 0; batchStart < sampleCount; batchStart += laneCount) {
-                int batchEnd = Math.min(batchStart + laneCount, sampleCount);
-                int batchSize = batchEnd - batchStart;
-                var frameDataBatch = new ByteBuffer[batchSize];
-                var frameIdBatch = new int[batchSize];
-                for (int k = 0; k < batchSize; k++) {
-                    broadcaster.broadcast(progressOperation.update((batchStart + k) / totalFrames));
-                    int frameId = sampleFrameIds.get(batchStart + k);
-                    reader.seekFrame(frameId);
-                    frameDataBatch[k] = reader.currentFrame().data();
-                    frameIdBatch[k] = frameId;
-                }
-                var latch = new CountDownLatch(batchSize);
-                for (int k = 0; k < batchSize; k++) {
-                    int lane = k;
-                    int frameId = frameIdBatch[k];
-                    ProcessingLogContext.submit(executor, () -> {
-                        try {
-                            var img = buffers[lane];
-                            imageConverter.convert(frameId, frameDataBatch[lane], geometry, img);
-                            var mean = imageMath.averageOf(img);
-                            var columnMean = computeOffDiskAverage ? maxColumnMean(img, columnSums[lane]) : 0f;
-                            maxLock.lock();
-                            try {
-                                if (mean > maxMean[0]) {
-                                    maxMean[0] = mean;
-                                }
-                                if (columnMean > maxColumnMean[0]) {
-                                    maxColumnMean[0] = columnMean;
-                                }
-                            } finally {
-                                maxLock.unlock();
-                            }
-                        } finally {
-                            latch.countDown();
+
+        private void convert(int[] frameIds, int start, int progressOffset) throws InterruptedException {
+            size = Math.min(IO_PARALLELISM, frameIds.length - start);
+            var latch = new CountDownLatch(size);
+            for (int k = 0; k < size; k++) {
+                int lane = k;
+                int frameId = frameIds[start + k];
+                broadcaster.broadcast(progressOperation.update((progressOffset + start + k) / totalFrames));
+                reader.seekFrame(frameId);
+                var frameData = reader.currentFrame().data();
+                converted[lane] = false;
+                ProcessingLogContext.submit(executor, () -> {
+                    try {
+                        var frame = frames[lane];
+                        imageConverter.convert(frameId, frameData, geometry, frame);
+                        frameMeans[lane] = imageMath.averageOf(frame);
+                        if (columnSums != null) {
+                            maxColumnMeans[lane] = computeMaxColumnMean(frame, columnSums[lane]);
                         }
-                    });
-                }
-                latch.await();
+                        converted[lane] = true;
+                    } finally {
+                        latch.countDown();
+                    }
+                });
             }
-        } catch (Exception e) {
-            throw new ProcessingException(e);
+            latch.await();
         }
-        return new SampledMaxima(maxMean[0], maxColumnMean[0]);
+
+        private float maxFrameMean() {
+            return max(frameMeans);
+        }
+
+        private float maxColumnMean() {
+            return max(maxColumnMeans);
+        }
+
+        private float max(float[] values) {
+            float max = 0f;
+            for (var lane : convertedLanes()) {
+                max = Math.max(max, values[lane]);
+            }
+            return max;
+        }
+
+        private int[] convertedLanes() {
+            return IntStream.range(0, size).filter(lane -> converted[lane]).toArray();
+        }
     }
 
-    private record SampledMaxima(float frameMean, float columnMean) {
+    /**
+     * The sum of a selection of frames. Each worker adds a strip of rows of all the selected
+     * frames, so that the part of the sum it updates stays in the CPU cache.
+     */
+    private static final class FrameSum {
+        private final double[][] sums;
+        private int count;
+
+        private FrameSum(int width, int height) {
+            this.sums = new double[height][width];
+        }
+
+        private void add(FrameBatch batch, IntPredicate selection) {
+            var selected = Arrays.stream(batch.convertedLanes()).filter(selection).toArray();
+            if (selected.length == 0) {
+                return;
+            }
+            RowStrips.forEach(sums.length, (yStart, yEnd) -> {
+                for (var lane : selected) {
+                    var frame = batch.frames[lane];
+                    for (int y = yStart; y < yEnd; y++) {
+                        var sumRow = sums[y];
+                        var frameRow = frame[y];
+                        for (int x = 0; x < frameRow.length; x++) {
+                            sumRow[x] += frameRow[x];
+                        }
+                    }
+                }
+            });
+            count += selected.length;
+        }
+
+        private float[][] toAverage() {
+            var average = new float[sums.length][];
+            double invCount = count > 0 ? 1.0 / count : 0;
+            for (int y = 0; y < sums.length; y++) {
+                var sumRow = sums[y];
+                var averageRow = new float[sumRow.length];
+                for (int x = 0; x < sumRow.length; x++) {
+                    averageRow[x] = (float) (sumRow[x] * invCount);
+                }
+                average[y] = averageRow;
+            }
+            return average;
+        }
     }
 
     /**
