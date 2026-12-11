@@ -555,6 +555,13 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#_création_du_collage">Création du collage</a></li>
 </ul>
 </li>
+<li><a href="#crossfade">Création d&#8217;animations en fondu enchaîné</a>
+<ul class="sectlevel2">
+<li><a href="#_accès_à_la_fonction">Accès à la fonction</a></li>
+<li><a href="#_utilisation_de_linterface">Utilisation de l&#8217;interface</a></li>
+<li><a href="#_création_de_lanimation">Création de l&#8217;animation</a></li>
+</ul>
+</li>
 <li><a href="#_remerciements">Remerciements</a></li>
 </ul>
 </div>
@@ -3979,6 +3986,67 @@ Une requête <code>DELETE</code> à la même adresse oublie les images précéde
 </div>
 <div class="paragraph">
 <p>Le collage créé sera sauvegardé dans le répertoire de sortie et ajouté à la visionneuse d&#8217;images principale.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="crossfade">Création d&#8217;animations en fondu enchaîné</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Une animation en fondu enchaîné affiche plusieurs images l&#8217;une après l&#8217;autre, chaque image se fondant progressivement dans la suivante.
+La dernière image se fond dans la première, ce qui permet de lire l&#8217;animation en boucle.
+Cette fonction est utile pour comparer des images d&#8217;une même région, par exemple à différentes longueurs d&#8217;onde.</p>
+</div>
+<div class="sect2">
+<h3 id="_accès_à_la_fonction">Accès à la fonction</h3>
+<div class="paragraph">
+<p>Dès que deux images au moins sont disponibles, cliquez sur le lien "Créer un fondu enchaîné" dans la section Actions de la barre latérale.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_utilisation_de_linterface">Utilisation de l&#8217;interface</h3>
+<div class="imageblock">
+<div class="content">
+<img src="crossfade-interface-fr.jpg" alt="Interface de création de fondu enchaîné">
+</div>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Ajouter des images</strong> : glissez les images depuis la bande des images disponibles vers la ligne "Images de l&#8217;animation", dans l&#8217;ordre où elles doivent apparaître</p>
+</li>
+<li>
+<p><strong>Afficher toutes les images</strong> : la bande ne propose que les images dont le disque solaire est connu. Cochez cette case pour proposer toutes les images</p>
+</li>
+<li>
+<p><strong>Réordonner les images</strong> : glissez une image de l&#8217;animation sur une autre pour la déplacer à cet endroit</p>
+</li>
+<li>
+<p><strong>Retirer une image</strong> : double-cliquez sur une image de l&#8217;animation</p>
+</li>
+<li>
+<p><strong>Durée d&#8217;affichage</strong> : le champ situé sous chaque image indique combien de temps cette image reste à l&#8217;écran, en secondes</p>
+</li>
+<li>
+<p><strong>Durée du fondu</strong> : temps nécessaire pour passer d&#8217;une image à la suivante, en secondes</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>L&#8217;aperçu en haut de la fenêtre joue l&#8217;animation en continu et suit vos modifications.</p>
+</div>
+<div class="paragraph">
+<p>Les images n&#8217;ont pas besoin d&#8217;avoir la même taille.
+Lorsque le disque solaire d&#8217;une image est connu, l&#8217;image est redimensionnée pour que tous les disques aient la taille du plus grand, puis placée de sorte que les disques se superposent.
+Les autres images sont redimensionnées pour remplir le cadre.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_création_de_lanimation">Création de l&#8217;animation</h3>
+<div class="paragraph">
+<p>Cliquez sur "Créer l&#8217;animation".
+L&#8217;animation est enregistrée dans le répertoire de sortie, dans les formats d&#8217;animation choisis dans les paramètres avancés, puis elle apparaît dans la visionneuse d&#8217;images principale.</p>
 </div>
 </div>
 </div>

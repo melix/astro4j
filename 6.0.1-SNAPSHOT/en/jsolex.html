@@ -508,6 +508,13 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <li><a href="#_creating_the_collage">Creating the Collage</a></li>
 </ul>
 </li>
+<li><a href="#crossfade">Creating Cross-Fade Animations</a>
+<ul class="sectlevel2">
+<li><a href="#_accessing_the_feature">Accessing the Feature</a></li>
+<li><a href="#_using_the_interface">Using the Interface</a></li>
+<li><a href="#_creating_the_animation">Creating the Animation</a></li>
+</ul>
+</li>
 <li><a href="#imagemath">ImageMath : images generation scripts</a>
 <ul class="sectlevel2">
 <li><a href="#_introduction_to_imagemath">Introduction to ImageMath</a></li>
@@ -1753,6 +1760,67 @@ Once you have at least two non-reconstruction images available:</p>
 <p>The new collage image will appear in the main image viewer</p>
 </li>
 </ol>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="crossfade">Creating Cross-Fade Animations</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>A cross-fade animation displays several images one after the other, each image fading progressively into the next one.
+The last image fades back into the first one, so that the animation can be played in a loop.
+This is useful to compare images of the same region, for example at different wavelengths.</p>
+</div>
+<div class="sect2">
+<h3 id="_accessing_the_feature">Accessing the Feature</h3>
+<div class="paragraph">
+<p>Once at least two images are available, click on the "Create cross-fade animation" link in the "Actions" section of the left sidebar.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_using_the_interface">Using the Interface</h3>
+<div class="imageblock">
+<div class="content">
+<img src="crossfade-interface-en.jpg" alt="Cross-fade animation interface">
+</div>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Add Images</strong>: Drag images from the strip of available images to the "Images of the animation" row, in the order in which they should appear</p>
+</li>
+<li>
+<p><strong>Show all images</strong>: The strip only lists the images whose solar disk is known. Tick this box to list all images</p>
+</li>
+<li>
+<p><strong>Reorder Images</strong>: Drag an image of the animation onto another one to move it there</p>
+</li>
+<li>
+<p><strong>Remove Images</strong>: Double-click on an image of the animation</p>
+</li>
+<li>
+<p><strong>Display Time</strong>: The field below each image tells how long this image stays on screen, in seconds</p>
+</li>
+<li>
+<p><strong>Fade Duration</strong>: How long it takes to go from one image to the next one, in seconds</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The preview at the top of the window plays the animation continuously and follows your changes.</p>
+</div>
+<div class="paragraph">
+<p>Images do not need to have the same size.
+When the solar disk of an image is known, the image is scaled so that all disks have the size of the largest one, and it is placed so that the disks overlap.
+Other images are scaled to fill the frame.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_creating_the_animation">Creating the Animation</h3>
+<div class="paragraph">
+<p>Click on "Create animation".
+The animation is saved to your output directory, in the animation formats selected in the advanced parameters, and it appears in the main image viewer.</p>
 </div>
 </div>
 </div>
