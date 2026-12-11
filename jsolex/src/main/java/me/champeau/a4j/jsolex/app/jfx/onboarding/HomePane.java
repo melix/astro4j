@@ -54,6 +54,8 @@ import static me.champeau.a4j.jsolex.app.jfx.onboarding.OnboardingUi.text;
  */
 public final class HomePane extends StackPane {
     private static final double WIDTH = 520;
+    private static final Set<GeneratedImageKind> FULL_SELECTION = selectableKinds(RequestedImages.FULL_MODE);
+    private static final Set<GeneratedImageKind> QUICK_SELECTION = selectableKinds(RequestedImages.QUICK_MODE);
 
     /**
      * The actions the home screen delegates to the application.
@@ -178,7 +180,7 @@ public final class HomePane extends StackPane {
         if (customImages) {
             addRow(2, "home.images", message("home.images.custom"), describeCustomSelection(requested), true, null);
         } else {
-            var quick = !requested.images().containsAll(RequestedImages.FULL_MODE);
+            var quick = !isFullSelection(requested.images());
             addRow(2, "home.images", message(quick ? "home.images.quick" : "home.images.full"), "", false, null);
         }
         var deviates = manualLine || customImages;
@@ -204,15 +206,25 @@ public final class HomePane extends StackPane {
         }
     }
 
+    private static Set<GeneratedImageKind> selectableKinds(Set<GeneratedImageKind> preset) {
+        var kinds = EnumSet.copyOf(preset);
+        kinds.remove(GeneratedImageKind.COMPOSITION);
+        return kinds;
+    }
+
+    private static boolean isFullSelection(Set<GeneratedImageKind> images) {
+        return images.containsAll(FULL_SELECTION);
+    }
+
     private static boolean isQuickSelection(Set<GeneratedImageKind> images) {
-        var fullOnly = EnumSet.copyOf(RequestedImages.FULL_MODE);
-        fullOnly.removeAll(RequestedImages.QUICK_MODE);
-        return images.containsAll(RequestedImages.QUICK_MODE) && Collections.disjoint(images, fullOnly);
+        var fullOnly = EnumSet.copyOf(FULL_SELECTION);
+        fullOnly.removeAll(QUICK_SELECTION);
+        return images.containsAll(QUICK_SELECTION) && Collections.disjoint(images, fullOnly);
     }
 
     private static boolean isCustomSelection(RequestedImages requested) {
         var images = requested.images();
-        var preset = images.containsAll(RequestedImages.FULL_MODE) || isQuickSelection(images);
+        var preset = isFullSelection(images) || isQuickSelection(images);
         return !preset || !requested.mathImages().scriptFiles().isEmpty() || requested.applyAutomaticScripts();
     }
 
