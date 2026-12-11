@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ButtonBar?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressBar?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<BorderPane fx:controller="me.champeau.a4j.jsolex.app.jfx.CrossFadeController"
+            prefHeight="700.0" prefWidth="1000.0" styleClass="params-dialog"
+            xmlns="http://javafx.com/javafx/19" xmlns:fx="http://javafx.com/fxml/1">
+
+    <center>
+        <VBox spacing="8">
+            <padding>
+                <Insets top="16" right="8" bottom="8" left="16"/>
+            </padding>
+
+            <Label text="%preview" styleClass="section-title"/>
+
+            <StackPane fx:id="previewPane" VBox.vgrow="ALWAYS" minWidth="0" minHeight="0"
+                       prefHeight="300.0" style="-fx-background-color: black;">
+                <ImageView fx:id="fromView" preserveRatio="true"/>
+                <ImageView fx:id="toView" preserveRatio="true"/>
+                <Label fx:id="previewPlaceholder" text="%preview.empty"
+                       style="-fx-text-fill: gray; -fx-font-style: italic;"/>
+            </StackPane>
+
+            <Label text="%sequence" styleClass="section-title"/>
+
+            <ScrollPane styleClass="image-strip-scroll"
+                        fitToHeight="true" prefHeight="200" maxHeight="200" minHeight="200">
+                <HBox fx:id="sequencePane" spacing="8" alignment="CENTER_LEFT">
+                    <padding>
+                        <Insets top="8" right="8" bottom="8" left="8"/>
+                    </padding>
+                </HBox>
+            </ScrollPane>
+        </VBox>
+    </center>
+
+    <right>
+        <VBox prefWidth="350.0" spacing="12">
+            <padding>
+                <Insets top="20" right="20" bottom="16" left="16"/>
+            </padding>
+
+            <Label text="%settings" styleClass="section-title"/>
+
+            <VBox spacing="10">
+                <HBox alignment="CENTER_LEFT" spacing="12">
+                    <Label text="%fade.duration" prefWidth="120" minWidth="120"/>
+                    <TextField fx:id="fadeDurationField" style="-fx-min-width: 0; -fx-pref-width: 70;"/>
+                    <Label text="s"/>
+                </HBox>
+
+                <HBox alignment="CENTER_LEFT" spacing="12">
+                    <Label text="%file.name" prefWidth="120" minWidth="120"/>
+                    <TextField fx:id="fileNameField" style="-fx-min-width: 0; -fx-pref-width: 170;"/>
+                </HBox>
+            </VBox>
+        </VBox>
+    </right>
+
+    <bottom>
+        <VBox spacing="8">
+            <padding>
+                <Insets top="8" right="16" bottom="16" left="16"/>
+            </padding>
+
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label text="%available.images" styleClass="section-title"/>
+                <Button styleClass="default-button,compact-button" style="-fx-pref-width: -1;"
+                        onAction="#selectAll" text="%select.all"/>
+                <Button styleClass="default-button,compact-button" style="-fx-pref-width: -1;"
+                        onAction="#deselectAll" text="%deselect.all"/>
+                <CheckBox fx:id="showAllImages" text="%show.all.images">
+                    <tooltip>
+                        <Tooltip text="%show.all.images.tooltip"/>
+                    </tooltip>
+                </CheckBox>
+            </HBox>
+
+            <ScrollPane styleClass="image-strip-scroll"
+                        fitToHeight="true" prefHeight="120" maxHeight="120" minHeight="120">
+                <HBox fx:id="imageStripPane" spacing="8" alignment="CENTER_LEFT"
+                      styleClass="image-strip">
+                    <padding>
+                        <Insets top="8" right="8" bottom="8" left="8"/>
+                    </padding>
+                </HBox>
+            </ScrollPane>
+
+            <HBox styleClass="editor-button-bar" spacing="12" prefHeight="40">
+                <ProgressBar fx:id="progressBar" prefWidth="250.0" progress="0.0" visible="false"/>
+                <Label fx:id="progressLabel" visible="false"/>
+                <ButtonBar HBox.hgrow="ALWAYS">
+                    <buttons>
+                        <Button styleClass="default-button"
+                                onAction="#cancel" text="%cancel"/>
+                        <Button fx:id="createButton" styleClass="primary-button"
+                                onAction="#createAnimation" text="%create"/>
+                    </buttons>
+                </ButtonBar>
+            </HBox>
+        </VBox>
+    </bottom>
+
+</BorderPane>

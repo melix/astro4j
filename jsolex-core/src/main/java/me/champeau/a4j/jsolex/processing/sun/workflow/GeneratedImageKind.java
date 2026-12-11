@@ -40,6 +40,7 @@ public enum GeneratedImageKind {
     IMAGE_MATH(DisplayCategory.IMAGE_MATH, DirectoryKind.CUSTOM),
     COMPOSITION(DisplayCategory.PROCESSED, DirectoryKind.PROCESSED),
     COLLAGE(DisplayCategory.MISC, DirectoryKind.PROCESSED),
+    CROSSFADE(DisplayCategory.MISC, DirectoryKind.PROCESSED),
     CROPPED(DisplayCategory.MISC, DirectoryKind.PROCESSED),
     REDSHIFT(DisplayCategory.PHENOMENA, DirectoryKind.PROCESSED),
     ACTIVE_REGIONS(DisplayCategory.COLORIZED, DirectoryKind.PROCESSED),

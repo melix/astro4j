@@ -2087,6 +2087,39 @@ Une fois les paramètres configurés :
 
 Le collage créé sera sauvegardé dans le répertoire de sortie et ajouté à la visionneuse d'images principale.
 
+[[crossfade]]
+== Création d'animations en fondu enchaîné
+
+Une animation en fondu enchaîné affiche plusieurs images l'une après l'autre, chaque image se fondant progressivement dans la suivante.
+La dernière image se fond dans la première, ce qui permet de lire l'animation en boucle.
+Cette fonction est utile pour comparer des images d'une même région, par exemple à différentes longueurs d'onde.
+
+=== Accès à la fonction
+
+Dès que deux images au moins sont disponibles, cliquez sur le lien "Créer un fondu enchaîné" dans la section Actions de la barre latérale.
+
+=== Utilisation de l'interface
+
+image::crossfade-interface-fr.jpg[Interface de création de fondu enchaîné]
+
+* **Ajouter des images** : glissez les images depuis la bande des images disponibles vers la ligne "Images de l'animation", dans l'ordre où elles doivent apparaître
+* **Afficher toutes les images** : la bande ne propose que les images dont le disque solaire est connu. Cochez cette case pour proposer toutes les images
+* **Réordonner les images** : glissez une image de l'animation sur une autre pour la déplacer à cet endroit
+* **Retirer une image** : double-cliquez sur une image de l'animation
+* **Durée d'affichage** : le champ situé sous chaque image indique combien de temps cette image reste à l'écran, en secondes
+* **Durée du fondu** : temps nécessaire pour passer d'une image à la suivante, en secondes
+
+L'aperçu en haut de la fenêtre joue l'animation en continu et suit vos modifications.
+
+Les images n'ont pas besoin d'avoir la même taille.
+Lorsque le disque solaire d'une image est connu, l'image est redimensionnée pour que tous les disques aient la taille du plus grand, puis placée de sorte que les disques se superposent.
+Les autres images sont redimensionnées pour remplir le cadre.
+
+=== Création de l'animation
+
+Cliquez sur "Créer l'animation".
+L'animation est enregistrée dans le répertoire de sortie, dans les formats d'animation choisis dans les paramètres avancés, puis elle apparaît dans la visionneuse d'images principale.
+
 == Remerciements
 
 - Christian Buil pour avoir conçu le Sol'Ex et diriger la communauté d'une main de maître

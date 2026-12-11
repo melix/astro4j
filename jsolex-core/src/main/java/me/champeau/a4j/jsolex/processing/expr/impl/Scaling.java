@@ -327,7 +327,7 @@ public class Scaling extends AbstractFunctionImpl {
         throw new IllegalArgumentException("Unsupported image type for centering");
     }
 
-    private static ImagePlane placeInCanvas(ImagePlane source, int canvasWidth, int canvasHeight, int offsetX, int offsetY) {
+    static ImagePlane placeInCanvas(ImagePlane source, int canvasWidth, int canvasHeight, int offsetX, int offsetY) {
         var canvas = ImagePlane.allocate(canvasWidth, canvasHeight);
         var fromX = Math.max(0, -offsetX);
         var toX = Math.min(source.width(), canvasWidth - offsetX);

@@ -2,6 +2,7 @@
 
 ## Nouveautés de la version 6.0.1
 
+- Nouvelle action "Créer un fondu enchaîné", qui crée une animation où chaque image se fond dans la suivante.
 - Traitement plus rapide des très gros fichiers vidéo (scans longs ou capteurs larges).
 - Les scripts Python peuvent préparer en une seule fois les images à de nombreux décalages de pixels avec `jsolex.preloadShifts`, ce qui est beaucoup plus rapide que de les charger une par une.
 - Correction d'une erreur rare qui pouvait survenir pendant la reconstruction de l'image.

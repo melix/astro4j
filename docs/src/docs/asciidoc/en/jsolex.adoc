@@ -659,6 +659,39 @@ Once you have arranged your images:
 2. The collage will be saved to your output directory
 3. The new collage image will appear in the main image viewer
 
+[[crossfade]]
+== Creating Cross-Fade Animations
+
+A cross-fade animation displays several images one after the other, each image fading progressively into the next one.
+The last image fades back into the first one, so that the animation can be played in a loop.
+This is useful to compare images of the same region, for example at different wavelengths.
+
+=== Accessing the Feature
+
+Once at least two images are available, click on the "Create cross-fade animation" link in the "Actions" section of the left sidebar.
+
+=== Using the Interface
+
+image::crossfade-interface-en.jpg[Cross-fade animation interface]
+
+* **Add Images**: Drag images from the strip of available images to the "Images of the animation" row, in the order in which they should appear
+* **Show all images**: The strip only lists the images whose solar disk is known. Tick this box to list all images
+* **Reorder Images**: Drag an image of the animation onto another one to move it there
+* **Remove Images**: Double-click on an image of the animation
+* **Display Time**: The field below each image tells how long this image stays on screen, in seconds
+* **Fade Duration**: How long it takes to go from one image to the next one, in seconds
+
+The preview at the top of the window plays the animation continuously and follows your changes.
+
+Images do not need to have the same size.
+When the solar disk of an image is known, the image is scaled so that all disks have the size of the largest one, and it is placed so that the disks overlap.
+Other images are scaled to fill the frame.
+
+=== Creating the Animation
+
+Click on "Create animation".
+The animation is saved to your output directory, in the animation formats selected in the advanced parameters, and it appears in the main image viewer.
+
 [[batch-mode]]
 
 [[imagemath]]
