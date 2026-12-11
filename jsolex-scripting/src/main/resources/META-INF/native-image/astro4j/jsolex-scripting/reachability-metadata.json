@@ -1806,6 +1806,9 @@
           "name": "CROPPED"
         },
         {
+          "name": "CROSSFADE"
+        },
+        {
           "name": "DEBUG"
         },
         {

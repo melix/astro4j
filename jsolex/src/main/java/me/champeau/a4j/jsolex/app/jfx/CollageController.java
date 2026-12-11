@@ -18,25 +18,19 @@ package me.champeau.a4j.jsolex.app.jfx;
 import me.champeau.a4j.jsolex.app.util.FxUtils;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
-import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import me.champeau.a4j.jsolex.app.JSolEx;
@@ -44,7 +38,6 @@ import me.champeau.a4j.jsolex.app.listeners.JSolExInterface;
 import me.champeau.a4j.jsolex.processing.event.ProcessingEventListener;
 import me.champeau.a4j.jsolex.processing.event.ProgressOperation;
 import me.champeau.a4j.jsolex.processing.expr.impl.CollageComposition;
-import me.champeau.a4j.jsolex.processing.file.FileNamingStrategy;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
 import me.champeau.a4j.jsolex.processing.sun.CollageParameters;
@@ -53,15 +46,12 @@ import me.champeau.a4j.jsolex.processing.sun.workflow.PixelShift;
 import me.champeau.a4j.jsolex.processing.util.BackgroundOperations;
 import me.champeau.a4j.jsolex.processing.util.Constants;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper;
-import me.champeau.a4j.jsolex.processing.util.ThumbnailGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -155,19 +145,14 @@ public class CollageController {
     public void setup(Stage stage, JSolExInterface owner, List<MultipleImagesViewer.ImageInfo> images, Path outputDirectory, ProcessParams processParams) {
         this.stage = stage;
         this.multipleImagesViewer = owner.getImagesViewer();
-        this.availableImages = new ArrayList<>(images);
-        this.availableImages.sort(
-            Comparator.comparing((MultipleImagesViewer.ImageInfo img) -> img.kind().displayCategory().ordinal())
-                .thenComparing(img -> img.kind().ordinal())
-                .thenComparing(MultipleImagesViewer.ImageInfo::title)
-        );
+        this.availableImages = ImageSelectionSupport.sorted(images);
         this.imageSlots = new ArrayList<>();
         this.outputDirectory = outputDirectory;
         this.processParams = processParams;
 
         initializeSpinners();
         initializeFileNameField();
-        populateImageStrip();
+        ImageSelectionSupport.populateStrip(imageStripPane, availableImages);
         setupPreviewGrid();
         setupEventHandlers();
 
@@ -200,77 +185,6 @@ public class CollageController {
 
     private static float colorToGrayscaleFloat(Color color) {
         return (float) (0.299 * color.getRed() + 0.587 * color.getGreen() + 0.114 * color.getBlue());
-    }
-
-    private void populateImageStrip() {
-        imageStripPane.getChildren().clear();
-
-        for (var imageInfo : availableImages) {
-            var thumbnail = createImageThumbnail(imageInfo);
-            imageStripPane.getChildren().add(thumbnail);
-        }
-    }
-
-    private static void loadThumbnailAsync(ImageWrapper source, int width, int height, ImageView target, String label) {
-        BackgroundOperations.asyncIo(() -> {
-            try {
-                var thumbnail = ThumbnailGenerator.generateThumbnail(source, width, height);
-                var writable = WritableImageSupport.asWritable(thumbnail);
-                FxUtils.runLater(() -> target.setImage(writable));
-            } catch (Exception e) {
-                LOGGER.error("Failed to generate thumbnail for {}", label, e);
-            }
-        });
-    }
-
-    private VBox createImageThumbnail(MultipleImagesViewer.ImageInfo imageInfo) {
-        var imageView = new ImageView();
-        imageView.setFitWidth(70);
-        imageView.setFitHeight(70);
-        imageView.setPreserveRatio(true);
-        loadThumbnailAsync(imageInfo.image(), 70, 70, imageView, imageInfo.title());
-
-        var label = new Label(imageInfo.title());
-        label.setStyle("-fx-font-size: 0.75em; -fx-text-alignment: center;");
-        label.setMaxWidth(80);
-        label.setWrapText(true);
-        label.setMaxHeight(30);
-
-        var container = new VBox(2);
-        container.setAlignment(Pos.CENTER);
-        container.setPadding(new Insets(4));
-        container.setPrefHeight(110);
-        container.setMaxHeight(110);
-        container.getChildren().addAll(imageView, label);
-        container.setStyle("-fx-border-color: lightgray; -fx-border-radius: 4; -fx-background-color: white; -fx-background-radius: 4;");
-
-        var tooltip = new Tooltip(imageInfo.title());
-        Tooltip.install(container, tooltip);
-
-        container.setOnMouseEntered(e -> container.setStyle("-fx-border-color: #0078d4; -fx-border-radius: 4; -fx-background-color: #f3f9ff; -fx-background-radius: 4;"));
-        container.setOnMouseExited(e -> container.setStyle("-fx-border-color: lightgray; -fx-border-radius: 4; -fx-background-color: white; -fx-background-radius: 4;"));
-
-        setupDragSource(container, imageInfo);
-
-        return container;
-    }
-
-    private void setupDragSource(VBox thumbnail, MultipleImagesViewer.ImageInfo imageInfo) {
-        thumbnail.setOnDragDetected(event -> {
-            var dragboard = thumbnail.startDragAndDrop(TransferMode.COPY);
-            var content = new ClipboardContent();
-            var imageIndex = availableImages.indexOf(imageInfo);
-            content.putString(String.valueOf(imageIndex));
-            dragboard.setContent(content);
-
-            thumbnail.setStyle("-fx-border-color: #0078d4; -fx-border-width: 2; -fx-border-radius: 4; -fx-background-color: #e6f3ff; -fx-background-radius: 4;");
-            event.consume();
-        });
-
-        thumbnail.setOnDragDone(event -> {
-            thumbnail.setStyle("-fx-border-color: lightgray; -fx-border-radius: 4; -fx-background-color: white; -fx-background-radius: 4;");
-            event.consume();
-        });
     }
 
     private void setupPreviewGrid() {
@@ -408,17 +322,11 @@ public class CollageController {
     private ImageSlot createImageSlot(int row, int col, double width, double height) {
         var slot = new ImageSlot(row, col);
 
-        var placeholder = new Label(I18N.string(JSolEx.class, "common", "collage.drop.image"));
-        placeholder.setStyle("-fx-text-fill: gray; -fx-font-style: italic;");
-        placeholder.setAlignment(Pos.CENTER);
-
         slot.container = new StackPane();
         slot.container.setPrefSize(width, height);
         slot.container.setMinSize(width, height);
         slot.container.setMaxSize(width, height);
-        var bgColor = colorToHex(backgroundColorPicker.getValue());
-        slot.container.setStyle("-fx-border-color: #ddd; -fx-border-style: dashed; -fx-border-width: 2; -fx-background-color: " + bgColor + ";");
-        slot.container.getChildren().add(placeholder);
+        ImageSelectionSupport.showPlaceholder(slot.container, colorToHex(backgroundColorPicker.getValue()));
 
         setupDropTarget(slot);
 
@@ -470,18 +378,13 @@ public class CollageController {
                 } else {
                     event.acceptTransferModes(TransferMode.COPY);
                 }
-                slot.container.setStyle("-fx-border-color: #0078d4; -fx-border-style: solid; -fx-border-width: 2; -fx-background-color: #e6f3ff;");
+                slot.container.setStyle(ImageSelectionSupport.HIGHLIGHTED_SLOT_STYLE);
             }
             event.consume();
         });
 
         slot.container.setOnDragExited(event -> {
-            if (slot.imageInfo == null) {
-                var bgColor = colorToHex(backgroundColorPicker.getValue());
-                slot.container.setStyle("-fx-border-color: #ddd; -fx-border-style: dashed; -fx-border-width: 2; -fx-background-color: " + bgColor + ";");
-            } else {
-                slot.container.setStyle("-fx-border-color: lightgray; -fx-border-style: solid; -fx-border-width: 1; -fx-background-color: white;");
-            }
+            restoreSlotStyle(slot);
             event.consume();
         });
 
@@ -490,39 +393,29 @@ public class CollageController {
             boolean success = false;
 
             if (dragboard.hasContent(SLOT_DATA_FORMAT)) {
-                try {
-                    var sourceSlotIndex = Integer.parseInt((String) dragboard.getContent(SLOT_DATA_FORMAT));
-                    if (sourceSlotIndex >= 0 && sourceSlotIndex < imageSlots.size()) {
-                        var sourceSlot = imageSlots.get(sourceSlotIndex);
-                        var targetSlot = slot;
+                var sourceSlot = ImageSelectionSupport.parseIndex(dragboard.getContent(SLOT_DATA_FORMAT), imageSlots.size())
+                        .map(imageSlots::get)
+                        .orElse(null);
+                if (sourceSlot != null && sourceSlot != slot) {
+                    var sourceImageInfo = sourceSlot.imageInfo;
+                    var targetImageInfo = slot.imageInfo;
 
-                        if (sourceSlot != targetSlot) {
-                            var sourceImageInfo = sourceSlot.imageInfo;
-                            var targetImageInfo = targetSlot.imageInfo;
+                    clearSlot(sourceSlot);
+                    clearSlot(slot);
 
-                            clearSlot(sourceSlot);
-                            clearSlot(targetSlot);
-
-                            if (sourceImageInfo != null) {
-                                setSlotImage(targetSlot, sourceImageInfo);
-                            }
-                            if (targetImageInfo != null) {
-                                setSlotImage(sourceSlot, targetImageInfo);
-                            }
-                            success = true;
-                        }
+                    if (sourceImageInfo != null) {
+                        setSlotImage(slot, sourceImageInfo);
                     }
-                } catch (NumberFormatException e) {
+                    if (targetImageInfo != null) {
+                        setSlotImage(sourceSlot, targetImageInfo);
+                    }
+                    success = true;
                 }
-            } else if (dragboard.hasString()) {
-                try {
-                    var imageIndex = Integer.parseInt(dragboard.getString());
-                    if (imageIndex >= 0 && imageIndex < availableImages.size()) {
-                        var imageInfo = availableImages.get(imageIndex);
-                        setSlotImage(slot, imageInfo);
-                        success = true;
-                    }
-                } catch (NumberFormatException e) {
+            } else {
+                var imageInfo = ImageSelectionSupport.findDraggedImage(dragboard, availableImages).orElse(null);
+                if (imageInfo != null) {
+                    setSlotImage(slot, imageInfo);
+                    success = true;
                 }
             }
 
@@ -539,32 +432,16 @@ public class CollageController {
 
     private void setSlotImage(ImageSlot slot, MultipleImagesViewer.ImageInfo imageInfo) {
         slot.imageInfo = imageInfo;
-        slot.container.getChildren().clear();
-
-        var imageView = new ImageView();
-        imageView.fitWidthProperty().bind(slot.container.widthProperty().subtract(10));
-        imageView.fitHeightProperty().bind(slot.container.heightProperty().subtract(10));
-        imageView.setPreserveRatio(true);
-        var slotWidth = (int) slot.container.getWidth();
-        var slotHeight = (int) slot.container.getHeight();
-        if (slotWidth <= 0) {
-            slotWidth = 150;
-        }
-        if (slotHeight <= 0) {
-            slotHeight = 150;
-        }
-        loadThumbnailAsync(imageInfo.image(), slotWidth, slotHeight, imageView, imageInfo.title());
-
-        var label = new Label(imageInfo.title());
-        label.setStyle("-fx-background-color: rgba(0,0,0,0.7); -fx-text-fill: white; -fx-padding: 2 4 2 4; -fx-font-size: 10px; -fx-background-radius: 3;");
-        label.setMaxWidth(Double.MAX_VALUE);
-        label.setWrapText(true);
-        StackPane.setAlignment(label, Pos.BOTTOM_CENTER);
-
-        slot.container.getChildren().addAll(imageView, label);
-        slot.container.setStyle("-fx-border-color: lightgray; -fx-border-style: solid; -fx-border-width: 1; -fx-background-color: white;");
-
+        ImageSelectionSupport.showImage(slot.container, imageInfo);
         setupSlotDragSource(slot);
+    }
+
+    private void restoreSlotStyle(ImageSlot slot) {
+        if (slot.imageInfo == null) {
+            slot.container.setStyle(ImageSelectionSupport.emptySlotStyle(colorToHex(backgroundColorPicker.getValue())));
+        } else {
+            slot.container.setStyle(ImageSelectionSupport.FILLED_SLOT_STYLE);
+        }
     }
 
     private void setupSlotDragSource(ImageSlot slot) {
@@ -576,36 +453,22 @@ public class CollageController {
                 content.put(SLOT_DATA_FORMAT, String.valueOf(slotIndex));
                 dragboard.setContent(content);
 
-                slot.container.setStyle("-fx-border-color: #0078d4; -fx-border-width: 2; -fx-border-style: solid; -fx-background-color: #e6f3ff;");
+                slot.container.setStyle(ImageSelectionSupport.HIGHLIGHTED_SLOT_STYLE);
                 event.consume();
             }
         });
 
         slot.container.setOnDragDone(event -> {
-            if (slot.imageInfo != null) {
-                slot.container.setStyle("-fx-border-color: lightgray; -fx-border-style: solid; -fx-border-width: 1; -fx-background-color: white;");
-            } else {
-                var bgColor = colorToHex(backgroundColorPicker.getValue());
-                slot.container.setStyle("-fx-border-color: #ddd; -fx-border-style: dashed; -fx-border-width: 2; -fx-background-color: " + bgColor + ";");
-            }
+            restoreSlotStyle(slot);
             event.consume();
         });
     }
 
     private void clearSlot(ImageSlot slot) {
         slot.imageInfo = null;
-        slot.container.getChildren().clear();
-
         slot.container.setOnDragDetected(null);
         slot.container.setOnDragDone(null);
-
-        var placeholder = new Label(I18N.string(JSolEx.class, "common", "collage.drop.image"));
-        placeholder.setStyle("-fx-text-fill: gray; -fx-font-style: italic;");
-        placeholder.setAlignment(Pos.CENTER);
-
-        var bgColor = colorToHex(backgroundColorPicker.getValue());
-        slot.container.getChildren().add(placeholder);
-        slot.container.setStyle("-fx-border-color: #ddd; -fx-border-style: dashed; -fx-border-width: 2; -fx-background-color: " + bgColor + ";");
+        ImageSelectionSupport.showPlaceholder(slot.container, colorToHex(backgroundColorPicker.getValue()));
     }
 
     private void setupEventHandlers() {
@@ -759,15 +622,7 @@ public class CollageController {
             var noOpListener = new ProcessingEventListener() {};
             var noOpOperation = ProgressOperation.root(
                     I18N.string(JSolEx.class, "common", "collage.creation"), _ -> {});
-            var processingDate = LocalDateTime.now();
-            var namingStrategy = new FileNamingStrategy(
-                    processParams.extraParams().fileNamePattern(),
-                    processParams.extraParams().datetimeFormat(),
-                    processParams.extraParams().dateFormat(),
-                    processingDate,
-                    JSolEx.createFakeHeader(processingDate));
-
-            var renderedFileName = namingStrategy.render(0, null, Constants.TYPE_PROCESSED, "collage", "collage", collageImage);
+            var renderedFileName = ImageSelectionSupport.createNamingStrategy(processParams).render(0, null, Constants.TYPE_PROCESSED, "collage", "collage", collageImage);
             var outputFile = new File(outputDirectory.toFile(), renderedFileName);
 
             multipleImagesViewer.addImage(

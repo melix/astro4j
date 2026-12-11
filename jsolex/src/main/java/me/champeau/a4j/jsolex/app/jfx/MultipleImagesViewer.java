@@ -44,6 +44,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
+import javafx.stage.Stage;
 import javafx.util.Duration;
 import me.champeau.a4j.jsolex.app.AlertFactory;
 import me.champeau.a4j.jsolex.app.JSolEx;
@@ -208,6 +209,11 @@ public class MultipleImagesViewer extends Pane {
         collageBox.visibleProperty().bind(collageAvailable);
         collageBox.managedProperty().bind(collageBox.visibleProperty());
         actionsSection.getChildren().add(collageBox);
+
+        var crossFadeBox = createActionRow(message("create.crossfade"), null, this::createCrossFade);
+        crossFadeBox.visibleProperty().bind(collageAvailable);
+        crossFadeBox.managedProperty().bind(crossFadeBox.visibleProperty());
+        actionsSection.getChildren().add(crossFadeBox);
 
         actionsSection.getChildren().add(createSerActionRow(message("action.delete.ser"), message("delete.ser.file.tooltip"), deleteSerEnabled, () -> {
             if (owner != null) {
@@ -613,6 +619,30 @@ public class MultipleImagesViewer extends Pane {
         }
     }
 
+    /**
+     * Adds an animation to the viewer, as an animated GIF or as a video depending on its file.
+     * @param kind the kind of generated image
+     * @param title the title of the animation
+     * @param filePath the path to the animation file
+     * @param description the description of the animation
+     */
+    public void addAnimation(GeneratedImageKind kind, String title, Path filePath, String description) {
+        try {
+            lock.lock();
+            addAnimationEntry(kind, title, filePath, description, resolveRunScope(kind, 0, null), selected == null || isUserInitiated(kind));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void addAnimationEntry(GeneratedImageKind kind, String title, Path filePath, String description, RunScope scope, boolean select) {
+        if (filePath.getFileName().toString().toLowerCase(Locale.US).endsWith(".gif")) {
+            addAnimatedGifEntry(kind, title, filePath, description, scope, select);
+        } else {
+            addVideoEntry(kind, title, filePath, description, scope, select);
+        }
+    }
+
     private MediaPlayer addVideoEntry(GeneratedImageKind kind, String title, Path filePath, String description, RunScope scope, boolean select) {
         var category = scope.category();
         mediaEntries.add(new SessionMedia(kind, title, description, filePath, SessionMedia.Type.VIDEO));
@@ -773,11 +803,7 @@ public class MultipleImagesViewer extends Pane {
                     try {
                         lock.lock();
                         var scope = resolveRunScope(kind, source.runNumber(), source.runStartTime());
-                        if (result.getFileName().toString().toLowerCase(Locale.US).endsWith(".gif")) {
-                            addAnimatedGifEntry(kind, resultTitle, result, null, scope, true);
-                        } else {
-                            addVideoEntry(kind, resultTitle, result, null, scope, true);
-                        }
+                        addAnimationEntry(kind, resultTitle, result, null, scope, true);
                     } finally {
                         lock.unlock();
                     }
@@ -830,7 +856,7 @@ public class MultipleImagesViewer extends Pane {
      * @return true if the result should be opened immediately
      */
     private static boolean isUserInitiated(GeneratedImageKind kind) {
-        return kind == GeneratedImageKind.CROPPED;
+        return kind == GeneratedImageKind.CROPPED || kind == GeneratedImageKind.CROSSFADE;
     }
 
     private boolean shouldSelectAutomatically(ProcessParams params, GeneratedImageKind kind, PixelShift pixelShift) {
@@ -1078,34 +1104,47 @@ public class MultipleImagesViewer extends Pane {
     }
 
     private void createCollage() {
+        openImageSelectionWindow("collage", CollageController::setup);
+    }
+
+    private void createCrossFade() {
+        openImageSelectionWindow("crossfade", CrossFadeController::setup);
+    }
+
+    private <C> void openImageSelectionWindow(String name, ImageSelectionSetup<C> setup) {
         if (owner == null) {
             return;
         }
         BackgroundOperations.async(() -> {
             var availableImagesWithInfo = getAllAvailableImagesWithInfo();
             if (!availableImagesWithInfo.isEmpty()) {
-                FxUtils.runLater(() -> showCollage(availableImagesWithInfo));
+                FxUtils.runLater(() -> showImageSelectionWindow(name, setup, availableImagesWithInfo));
             }
         });
     }
 
-    private void showCollage(List<ImageInfo> availableImagesWithInfo) {
-        var fxmlLoader = I18N.fxmlLoader(JSolEx.class, "collage");
+    private <C> void showImageSelectionWindow(String name, ImageSelectionSetup<C> setup, List<ImageInfo> availableImagesWithInfo) {
+        var fxmlLoader = I18N.fxmlLoader(JSolEx.class, name);
         try {
             var stage = FXUtils.newStage();
             var node = (Parent) fxmlLoader.load();
-            var controller = (CollageController) fxmlLoader.getController();
+            var controller = fxmlLoader.<C>getController();
             var params = processParams != null ? processParams : ProcessParams.loadDefaults();
             var outputDir = outputDirectory != null ? outputDirectory : Path.of(System.getProperty("user.home"));
-            controller.setup(stage, owner, availableImagesWithInfo, outputDir, params);
+            setup.setup(controller, stage, owner, availableImagesWithInfo, outputDir, params);
             Scene scene = JSolEx.newScene(node);
-            stage.setTitle(I18N.string(JSolEx.class, "collage", "frame.title"));
+            stage.setTitle(I18N.string(JSolEx.class, name, "frame.title"));
             stage.setScene(scene);
             stage.setMaximized(true);
             stage.show();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @FunctionalInterface
+    private interface ImageSelectionSetup<C> {
+        void setup(C controller, Stage stage, JSolExInterface owner, List<ImageInfo> images, Path outputDirectory, ProcessParams processParams);
     }
 
     private static Button createButton(String text) {
