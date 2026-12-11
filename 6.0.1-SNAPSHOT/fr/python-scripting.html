@@ -1251,6 +1251,10 @@ result = max(sharpness_values)
 <td class="tableblock halign-left valign-top"><p class="tableblock">Retourne <code>{minShift, maxShift, step}</code> pour l&#8217;échantillonnage spectral.</p></td>
 </tr>
 <tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>preloadShifts(shifts)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Prépare les images aux décalages de pixels indiqués, en ne lisant le fichier SER qu&#8217;une seule fois.</p></td>
+</tr>
+<tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>getDispersion()</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Retourne <code>{angstromsPerPixel, nanosPerPixel}</code> la dispersion spectrale.</p></td>
 </tr>
@@ -1275,6 +1279,19 @@ profile = jsolex.extractProfile(img, 512, 256)
 if profile is not None:
     min_idx = profile.argmin() if hasattr(profile, 'argmin') else profile.index(min(profile))
     print(f"Centre de la raie au décalage pixel : {psr['minShift'] + min_idx}")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Une image à un décalage de pixels qui n&#8217;a pas été demandé lors du traitement de la vidéo est reconstruite au moment où le script la demande, ce qui oblige à relire tout le fichier SER.
+Un script qui a besoin de nombreuses images doit d&#8217;abord appeler <code>preloadShifts</code>, afin que le fichier ne soit lu qu&#8217;une seule fois :</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">import jsolex
+
+shifts = range(-10, 11)
+jsolex.preloadShifts(shifts)
+images = [jsolex.funcs.img(ps=shift) for shift in shifts]</code></pre>
 </div>
 </div>
 </div>

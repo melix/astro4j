@@ -1251,6 +1251,10 @@ result = max(sharpness_values)
 <td class="tableblock halign-left valign-top"><p class="tableblock">Returns <code>{minShift, maxShift, step}</code> for spectral sampling.</p></td>
 </tr>
 <tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>preloadShifts(shifts)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Prepares the images at the given pixel shifts, reading the SER file only once.</p></td>
+</tr>
+<tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>getDispersion()</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Returns <code>{angstromsPerPixel, nanosPerPixel}</code> spectral dispersion.</p></td>
 </tr>
@@ -1275,6 +1279,19 @@ profile = jsolex.extractProfile(img, 512, 256)
 if profile is not None:
     min_idx = profile.argmin() if hasattr(profile, 'argmin') else profile.index(min(profile))
     print(f"Line center at pixel shift: {psr['minShift'] + min_idx}")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>An image at a pixel shift which was not requested when the video was processed is reconstructed when the script asks for it, which requires reading the whole SER file again.
+A script which needs many of them should call <code>preloadShifts</code> first, so that the file is read only once:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">import jsolex
+
+shifts = range(-10, 11)
+jsolex.preloadShifts(shifts)
+images = [jsolex.funcs.img(ps=shift) for shift in shifts]</code></pre>
 </div>
 </div>
 </div>
