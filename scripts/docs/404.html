@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>JSol'Ex documentation</title>
+<style>
+body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; color: #222; background: #fff; }
+main { max-width: 40rem; margin: 15vh auto 0; padding: 0 1.5rem; }
+h1 { font-size: 1.6rem; font-weight: 600; }
+li { margin: 0.4rem 0; }
+a { color: #0b5cad; }
+@media (prefers-color-scheme: dark) {
+    body { color: #ddd; background: #1b1b1b; }
+    a { color: #7ab8f5; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Page not found</h1>
+<p id="message">This page does not exist.</p>
+<ul>
+<li><a id="current" href="/astro4j/latest/">Read the documentation of the current version</a></li>
+<li id="download-item" hidden><a id="download" href="https://github.com/melix/astro4j/releases">Download</a></li>
+</ul>
+</main>
+<script>
+(function () {
+    var site = '/astro4j/';
+    var releases = 'https://github.com/melix/astro4j/releases/download/';
+    var texts = {
+        en: {
+            title: 'Page not found',
+            message: 'This page does not exist.',
+            current: 'Read the documentation of the current version',
+            archivedTitle: 'Documentation of JSol’Ex {version}',
+            archivedMessage: 'The documentation of this version is no longer available online.',
+            download: 'Download the documentation of version {version} (zip)'
+        },
+        fr: {
+            title: 'Page introuvable',
+            message: 'Cette page n’existe pas.',
+            current: 'Consulter la documentation de la version actuelle',
+            archivedTitle: 'Documentation de JSol’Ex {version}',
+            archivedMessage: 'La documentation de cette version n’est plus disponible en ligne.',
+            download: 'Télécharger la documentation de la version {version} (zip)'
+        }
+    };
+    var match = location.pathname.match(/^\/astro4j\/([^\/]+)(?:\/(en|fr)(?:\/([^\/]+\.html))?)?/) || [];
+    var version = match[1];
+    var docLanguage = match[2];
+    var language = docLanguage || ((navigator.language || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en');
+    var text = texts[language];
+
+    function set(id, value) {
+        document.getElementById(id).textContent = value.replace('{version}', version);
+    }
+
+    document.documentElement.lang = language;
+    set('title', text.title);
+    set('message', text.message);
+    set('current', text.current);
+    function linkToCurrent(page, anchor) {
+        if (docLanguage) {
+            document.getElementById('current').href = site + 'latest/' + docLanguage + '/' + page + anchor;
+        }
+    }
+
+    linkToCurrent('jsolex.html', '');
+
+    if (version && /^\d+(\.\d+)+$/.test(version)) {
+        fetch(site + version + '/index.html', {method: 'HEAD'}).then(function (response) {
+            if (response.ok) {
+                return;
+            }
+            set('title', text.archivedTitle);
+            set('message', text.archivedMessage);
+            set('download', text.download);
+            linkToCurrent(match[3] || 'jsolex.html', location.hash);
+            document.getElementById('download').href = releases + version + '/documentation-' + version + '.zip';
+            document.getElementById('download-item').hidden = false;
+        }).catch(function () {
+        });
+    }
+})();
+</script>
+</body>
+</html>
