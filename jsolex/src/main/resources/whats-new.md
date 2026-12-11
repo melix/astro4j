@@ -3,6 +3,7 @@
 ## What's New in Version 6.0.1
 
 - Faster processing of very large video files (long scans or wide sensors).
+- Python scripts can prepare the images at many pixel shifts at once with `jsolex.preloadShifts`, which is much faster than loading them one by one.
 - Fixed a rare error which could occur while the image is being reconstructed.
 - Fixed the native version of the standalone scripting tool, which no longer used the graphics card.
 - Fixed errors reported by the native version of the standalone scripting tool after each processed file.

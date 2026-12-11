@@ -483,6 +483,7 @@ Beyond basic image processing, the `jsolex` module provides specialized function
 |`readFrame(frameNumber)`|Reads a single frame from the source SER file.
 |`getPolynomialCoefficients()`|Returns spectral line polynomial `[a, b, c, d]` where y = ax³ + bx² + cx + d.
 |`getPixelShiftRange()`|Returns `{minShift, maxShift, step}` for spectral sampling.
+|`preloadShifts(shifts)`|Prepares the images at the given pixel shifts, reading the SER file only once.
 |`getDispersion()`|Returns `{angstromsPerPixel, nanosPerPixel}` spectral dispersion.
 |`getWavelength()`|Returns `{angstroms, nanos, label}` for observed line.
 |===
@@ -501,6 +502,18 @@ profile = jsolex.extractProfile(img, 512, 256)
 if profile is not None:
     min_idx = profile.argmin() if hasattr(profile, 'argmin') else profile.index(min(profile))
     print(f"Line center at pixel shift: {psr['minShift'] + min_idx}")
+----
+
+An image at a pixel shift which was not requested when the video was processed is reconstructed when the script asks for it, which requires reading the whole SER file again.
+A script which needs many of them should call `preloadShifts` first, so that the file is read only once:
+
+[source,python]
+----
+import jsolex
+
+shifts = range(-10, 11)
+jsolex.preloadShifts(shifts)
+images = [jsolex.funcs.img(ps=shift) for shift in shifts]
 ----
 
 === Coordinate Conversion

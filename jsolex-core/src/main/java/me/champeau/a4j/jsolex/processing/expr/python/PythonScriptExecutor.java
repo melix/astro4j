@@ -395,6 +395,7 @@ public class PythonScriptExecutor {
                     _jsolex_module.extractProfile = _java_bridge.extractProfile
                     _jsolex_module.debugExtractProfile = lambda img, x, y: dict(_java_bridge.debugExtractProfile(img, x, y))
                     _jsolex_module.getPixelShiftRange = lambda: dict(_java_bridge.getPixelShiftRange()) if _java_bridge.getPixelShiftRange() else None
+                    _jsolex_module.preloadShifts = lambda shifts: _java_bridge.preloadShifts([float(shift) for shift in shifts])
 
                     # Polynomial coefficients for spectral line position: y = a*x³ + b*x² + c*x + d
                     _jsolex_module.getPolynomialCoefficients = _java_bridge.getPolynomialCoefficients
