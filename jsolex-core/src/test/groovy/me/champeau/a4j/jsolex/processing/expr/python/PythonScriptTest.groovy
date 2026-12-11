@@ -19,6 +19,7 @@ import me.champeau.a4j.jsolex.processing.expr.DefaultImageScriptExecutor
 import me.champeau.a4j.jsolex.processing.expr.ImageMathScriptExecutor.SectionKind
 import me.champeau.a4j.jsolex.processing.expr.ScriptExecutionContext
 import me.champeau.a4j.jsolex.processing.expr.ShiftCollectingImageExpressionEvaluator
+import me.champeau.a4j.jsolex.processing.expr.ShiftPreloader
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster
 import me.champeau.a4j.jsolex.processing.sun.workflow.GeneratedImageKind
 import me.champeau.a4j.jsolex.processing.sun.workflow.ImageEmitter
@@ -2116,6 +2117,33 @@ jsolex.emit(f.name, "Region statistics", "region_stats")
         if (emitted != null) {
             Files.deleteIfExists(emitted)
         }
+    }
+
+    // ==================== Shift Preloading Tests ====================
+
+    def "preloadShifts requests all the pixel shifts in a single call"() {
+        given:
+        def requests = []
+        context.put(ShiftPreloader, { shifts -> requests << shifts.collect { it.pixelShift() } } as ShiftPreloader)
+
+        when:
+        executor.executeInline("jsolex.preloadShifts($argument)", [:])
+
+        then:
+        requests == [expected]
+
+        where:
+        argument               | expected
+        "[-1, 0, 0.5, 0.5, 2]" | [-1.0d, 0.0d, 0.5d, 2.0d]
+        "range(-1, 2)"         | [-1.0d, 0.0d, 1.0d]
+    }
+
+    def "preloadShifts does nothing when images cannot be reconstructed"() {
+        when:
+        executor.executeInline("jsolex.preloadShifts([-1, 0, 1])", [:])
+
+        then:
+        noExceptionThrown()
     }
 
     private static ImageWrapper32 createImage(int width, int height, float value) {

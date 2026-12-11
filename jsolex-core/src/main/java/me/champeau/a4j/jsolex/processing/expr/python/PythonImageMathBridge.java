@@ -18,6 +18,7 @@ package me.champeau.a4j.jsolex.processing.expr.python;
 import me.champeau.a4j.jsolex.expr.BuiltinFunction;
 import me.champeau.a4j.jsolex.processing.expr.AbstractImageExpressionEvaluator;
 import me.champeau.a4j.jsolex.processing.expr.FileOutputResult;
+import me.champeau.a4j.jsolex.processing.expr.ShiftPreloader;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
 import me.champeau.a4j.jsolex.processing.sun.workflow.GeneratedImageKind;
@@ -997,6 +998,25 @@ public class PythonImageMathBridge implements AutoCloseable {
         // not the step from PixelShiftRange which is used for different purposes
         result.put("step", 1.0);
         return result;
+    }
+
+    /**
+     * Makes the images at the given pixel shifts available, reconstructing the
+     * missing ones in a single pass over the video file.
+     *
+     * @param shifts the pixel shifts the script is about to use
+     */
+    @HostAccess.Export
+    public void preloadShifts(Object shifts) {
+        var preloader = (ShiftPreloader) context.get(ShiftPreloader.class);
+        if (preloader == null) {
+            return;
+        }
+        var pixelShifts = convertToJavaList(shifts).stream()
+                .map(shift -> new PixelShift(((Number) shift).doubleValue()))
+                .distinct()
+                .toList();
+        preloader.preload(pixelShifts);
     }
 
     /**

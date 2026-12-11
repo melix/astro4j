@@ -173,6 +173,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1714,6 +1715,7 @@ public class SingleModeProcessingEventListener implements ProcessingEventListene
                 .animationFormats(Configuration.getInstance().getAnimationFormats())
                 .progressOperation(rootOperation)
                 .serFileReader(payload.serFileReader())
+                .shiftPreloader(this::reconstructMissingImages)
                 .spectralLinePolynomial(payload.polynomialCoefficients() != null ? new SpectralLinePolynomial(payload.polynomialCoefficients()) : null)
                 .averageImage(payload.averageImage() != null ? new AverageImage(payload.averageImage()[0].length, payload.averageImage().length, payload.averageImage()) : null)
                 .build();
@@ -1815,13 +1817,18 @@ public class SingleModeProcessingEventListener implements ProcessingEventListene
     }
 
     private ImageWrapper lazyReconstructMissingImage(PixelShift shift) {
-        var lookup = shift.pixelShift();
-        var img = shiftImages.get(new PixelShift(lookup));
-        if (img == null) {
-            restartProcessForMissingShifts(new TreeSet<>(Set.of(lookup)));
-            img = shiftImages.get(new PixelShift(lookup));
+        reconstructMissingImages(List.of(shift));
+        return shiftImages.get(shift);
+    }
+
+    private void reconstructMissingImages(Collection<PixelShift> shifts) {
+        var missingShifts = shifts.stream()
+                .filter(shift -> !shiftImages.containsKey(shift))
+                .map(PixelShift::pixelShift)
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (!missingShifts.isEmpty()) {
+            restartProcessForMissingShifts(missingShifts);
         }
-        return img;
     }
 
     /**

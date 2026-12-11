@@ -208,6 +208,13 @@ public final class ScriptExecutionContext {
             return this;
         }
 
+        public Builder shiftPreloader(ShiftPreloader shiftPreloader) {
+            if (shiftPreloader != null) {
+                entries.put(ShiftPreloader.class, shiftPreloader);
+            }
+            return this;
+        }
+
         public ScriptExecutionContext build() {
             return new ScriptExecutionContext(entries);
         }

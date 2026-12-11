@@ -484,6 +484,7 @@ Au-delà du traitement d'image basique, le module `jsolex` fournit des fonctions
 |`readFrame(frameNumber)`|Lit une trame unique du fichier SER source.
 |`getPolynomialCoefficients()`|Retourne les coefficients polynomiaux `[a, b, c, d]` où y = ax³ + bx² + cx + d.
 |`getPixelShiftRange()`|Retourne `{minShift, maxShift, step}` pour l'échantillonnage spectral.
+|`preloadShifts(shifts)`|Prépare les images aux décalages de pixels indiqués, en ne lisant le fichier SER qu'une seule fois.
 |`getDispersion()`|Retourne `{angstromsPerPixel, nanosPerPixel}` la dispersion spectrale.
 |`getWavelength()`|Retourne `{angstroms, nanos, label}` pour la raie observée.
 |===
@@ -502,6 +503,18 @@ profile = jsolex.extractProfile(img, 512, 256)
 if profile is not None:
     min_idx = profile.argmin() if hasattr(profile, 'argmin') else profile.index(min(profile))
     print(f"Centre de la raie au décalage pixel : {psr['minShift'] + min_idx}")
+----
+
+Une image à un décalage de pixels qui n'a pas été demandé lors du traitement de la vidéo est reconstruite au moment où le script la demande, ce qui oblige à relire tout le fichier SER.
+Un script qui a besoin de nombreuses images doit d'abord appeler `preloadShifts`, afin que le fichier ne soit lu qu'une seule fois :
+
+[source,python]
+----
+import jsolex
+
+shifts = range(-10, 11)
+jsolex.preloadShifts(shifts)
+images = [jsolex.funcs.img(ps=shift) for shift in shifts]
 ----
 
 === Conversion de coordonnées

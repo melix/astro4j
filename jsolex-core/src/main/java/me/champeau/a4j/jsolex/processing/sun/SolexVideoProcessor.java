@@ -44,6 +44,7 @@ import me.champeau.a4j.jsolex.processing.expr.DefaultImageScriptExecutor;
 import me.champeau.a4j.jsolex.processing.expr.ImageMathScriptExecutor;
 import me.champeau.a4j.jsolex.processing.expr.InvalidExpression;
 import me.champeau.a4j.jsolex.processing.expr.ScriptExecutionContext;
+import me.champeau.a4j.jsolex.processing.expr.ShiftPreloader;
 import me.champeau.a4j.jsolex.processing.expr.impl.ImageDraw;
 import me.champeau.a4j.jsolex.processing.expr.impl.Loader;
 import me.champeau.a4j.jsolex.processing.file.FileNamingStrategy;
@@ -138,6 +139,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -574,7 +576,7 @@ public class SolexVideoProcessor implements Broadcaster {
                 var mathImages = processParams.combinedImageMathParams();
                 var missingShiftLock = new ReentrantLock();
                 generateImageMaths(imageNamingStrategy, baseName, imageList, mathImages,
-                        (sharedReader, shift) -> computeMissingImageShift(converter, header, fps, sharedReader, 0, end, shift, missingShiftLock, width, newHeight, geometry, height, polynomial, imageNamingStrategy, baseName, imageList),
+                        (sharedReader, shifts) -> computeMissingImageShifts(converter, header, fps, sharedReader, 0, end, shifts, missingShiftLock, width, newHeight, geometry, height, polynomial, imageNamingStrategy, baseName, imageList),
                         header);
             });
             var progress = new AtomicInteger();
@@ -704,41 +706,50 @@ public class SolexVideoProcessor implements Broadcaster {
      */
 
     /**
-     * Computes a single image at a pixel shift not pre-computed during the
-     * main reconstruction. The supplied reader's lifetime is owned by the
-     * caller; {@code missingShiftLock} serializes concurrent invocations
-     * sharing it.
+     * Computes, in a single pass over the video file, the images at pixel
+     * shifts not pre-computed during the main reconstruction. The supplied
+     * reader's lifetime is owned by the caller; {@code missingShiftLock}
+     * serializes concurrent invocations sharing it. The result only contains
+     * the pixel shifts for which an image could be produced.
      */
-    private ImageWrapper computeMissingImageShift(ImageConverter<float[][]> converter,
-                                                  Header header,
-                                                  Double fps,
-                                                  SerFileReader reader,
-                                                  int start,
-                                                  int end,
-                                                  PixelShift shift,
-                                                  ReentrantLock missingShiftLock,
-                                                  int width,
-                                                  int newHeight,
-                                                  ImageGeometry geometry,
-                                                  int height,
-                                                  DoubleUnaryOperator polynomial,
-                                                  FileNamingStrategy imageNamingStrategy,
-                                                  String baseName,
-                                                  List<WorkflowState> imageList) {
+    private Map<Double, ImageWrapper> computeMissingImageShifts(ImageConverter<float[][]> converter,
+                                                                Header header,
+                                                                Double fps,
+                                                                SerFileReader reader,
+                                                                int start,
+                                                                int end,
+                                                                Collection<PixelShift> shifts,
+                                                                ReentrantLock missingShiftLock,
+                                                                int width,
+                                                                int newHeight,
+                                                                ImageGeometry geometry,
+                                                                int height,
+                                                                DoubleUnaryOperator polynomial,
+                                                                FileNamingStrategy imageNamingStrategy,
+                                                                String baseName,
+                                                                List<WorkflowState> imageList) {
         missingShiftLock.lock();
         try {
-            var state = new WorkflowState(width, newHeight, shift.pixelShift());
-            imageList.add(state);
-            state.setInternal(true);
-            var states = new WorkflowState[]{state};
-            var outputs = performImageReconstruction(converter, reader, start, end, geometry, width, height, polynomial, new AtomicInteger(), 1, imageNamingStrategy, states);
+            var states = shifts.stream()
+                    .map(shift -> {
+                        var state = new WorkflowState(width, newHeight, shift.pixelShift());
+                        state.setInternal(true);
+                        return state;
+                    })
+                    .toArray(WorkflowState[]::new);
+            var stateList = List.of(states);
+            imageList.addAll(stateList);
+            var outputs = performImageReconstruction(converter, reader, start, end, geometry, width, height, polynomial, new AtomicInteger(), states.length, imageNamingStrategy, states);
             maybeProduceRedshiftDetectionImages(outputs.redshifts, width, height, reader, converter, geometry, polynomial, imageNamingStrategy, baseName);
-            startWorkflow(header, fps, List.of(states), imageNamingStrategy, baseName);
-            var result = state.findResult(WorkflowResults.GEOMETRY_CORRECTION);
-            if (result.isPresent() && result.get() instanceof GeometryCorrector.Result geo) {
-                return geo.corrected();
+            startWorkflow(header, fps, stateList, imageNamingStrategy, baseName);
+            var images = new HashMap<Double, ImageWrapper>();
+            for (var state : states) {
+                var result = state.findResult(WorkflowResults.GEOMETRY_CORRECTION);
+                if (result.isPresent() && result.get() instanceof GeometryCorrector.Result geo) {
+                    images.put(state.pixelShift(), geo.corrected());
+                }
             }
-            return null;
+            return images;
         } finally {
             missingShiftLock.unlock();
         }
@@ -1245,7 +1256,7 @@ public class SolexVideoProcessor implements Broadcaster {
                                     String baseName,
                                     List<WorkflowState> imageList,
                                     ImageMathParams mathImages,
-                                    BiFunction<SerFileReader, PixelShift, ImageWrapper> missingShiftSupplier,
+                                    BiFunction<SerFileReader, Collection<PixelShift>, Map<Double, ImageWrapper>> missingShiftsSupplier,
                                     Header header) {
         if (!mathImages.scriptFiles().isEmpty() && !imageList.isEmpty()) {
             var images = new HashMap<Double, ImageWrapper>();
@@ -1278,6 +1289,14 @@ public class SolexVideoProcessor implements Broadcaster {
             // Create a shared SerFileReader for scripts that need SER file access
             try (var scriptsReader = SerFileReader.of(serFile, processParams.videoParams().trustSerFileBitDepth());
                  var scriptExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+                ShiftPreloader shiftPreloader = shifts -> {
+                    var missingShifts = shifts.stream()
+                            .filter(shift -> images.get(shift.pixelShift()) == null)
+                            .toList();
+                    if (!missingShifts.isEmpty()) {
+                        images.putAll(missingShiftsSupplier.apply(scriptsReader, missingShifts));
+                    }
+                };
                 var scriptFutures = mathImages.scriptFiles().stream().map(scriptFile -> ProcessingLogContext.runAsync(scriptExecutor, () -> {
                     var scriptOperation = scriptsOperation.createChild(scriptFile.getName());
                     broadcast(scriptOperation);
@@ -1285,6 +1304,7 @@ public class SolexVideoProcessor implements Broadcaster {
                             .imageEmitter(emitter)
                             .progressOperation(scriptOperation)
                             .serFileReader(scriptsReader)
+                            .shiftPreloader(shiftPreloader)
                             .ellipse(circle)
                             .imageStats(finalImageStats)
                             .spectralLinePolynomial(polynomialCoefficients != null ? new SpectralLinePolynomial(polynomialCoefficients) : null)
@@ -1297,8 +1317,8 @@ public class SolexVideoProcessor implements Broadcaster {
                         if (img == null) {
                             // this can happen in situations where a shift is dynamic and cannot be computed
                             // in advance, for example with expression find_shift(5254) + 1
-                            img = missingShiftSupplier.apply(scriptsReader, new PixelShift(lookup));
-                            images.put(lookup, img);
+                            shiftPreloader.preload(List.of(shift));
+                            img = images.get(lookup);
                         }
                         return img;
                     }, context, this);
