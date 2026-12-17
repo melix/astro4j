@@ -1,5 +1,9 @@
 # Welcome to JSol'Ex {{version}}!
 
+## What's New in Version 6.0.2
+
+- The images of the individual redshifts are now saved in the same folder as the other images of the video, instead of one folder per redshift.
+
 ## What's New in Version 6.0.1
 
 - New "Create cross-fade animation" action, which creates an animation where each image fades into the next one.

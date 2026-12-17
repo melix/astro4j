@@ -1231,7 +1231,7 @@ public class SolexVideoProcessor implements Broadcaster {
                     copyPixels(copy.green(), rgb.g());
                     copyPixels(copy.blue(), rgb.b());
                 });
-                var targetFile = outputDirectory.resolve(fileNamingStrategy.render(sequenceNumber, "redshift", Constants.TYPE_PROCESSED, "redshift", baseName + "_" + redshift.id(), image));
+                var targetFile = outputDirectory.resolve(renderRedshiftFrameName(fileNamingStrategy, sequenceNumber, baseName, redshift, image));
                 broadcast(new ImageGeneratedEvent(
                         new GeneratedImage(
                                 GeneratedImageKind.REDSHIFT,
@@ -1244,6 +1244,10 @@ public class SolexVideoProcessor implements Broadcaster {
                 LOGGER.info(message("found.speed"), speedLabel, redshift.x1(), redshift.y1(), redshift.x2(), redshift.y2(), redshift.relPixelShift());
             }
         }
+    }
+
+    static String renderRedshiftFrameName(FileNamingStrategy fileNamingStrategy, int sequenceNumber, String baseName, RedshiftArea redshift, ImageWrapper image) {
+        return fileNamingStrategy.render(sequenceNumber, "redshift", Constants.TYPE_PROCESSED, "redshift-frame-" + redshift.id(), baseName, image);
     }
 
     private static void copyPixels(ImagePlane source, float[][] target) {
