@@ -2,6 +2,7 @@
 
 ## What's New in Version 6.0.2
 
+- Fixed the Carrington longitude (L0), which could be wrong by up to 3 degrees depending on the time of the year.
 - The images of the individual redshifts are now saved in the same folder as the other images of the video, instead of one folder per redshift.
 
 ## What's New in Version 6.0.1

@@ -42,6 +42,8 @@ public final class SolarParametersUtils {
     private static final double COS_I = cos(toRadians(I));
     private static final double SIN_I = sin(toRadians(I));
     private static final double TAN_I = tan(toRadians(I));
+    private static final double JULIAN_DATE_OFFSET_1 = 2398220;
+    private static final double SIDEREAL_ROTATION_PERIOD = 25.38;
     private static final double JULIAN_DATE_OFFSET_2 = 2396758;
     private static final double JULIAN_DATE_OFFSET_3 = 2451545;
     private static final double EPHEMERIS_DAYS = 36525d;
@@ -138,22 +140,18 @@ public final class SolarParametersUtils {
         var p = x + y;
         var b0 = asin(sin(alk) * SIN_I);
 
-        // Compute L0 using Carrington rotation (synodic period)
-        var deltaJd = julianDate - CARRINGTON_ROTATION_1_START;
-        var rotations = deltaJd / CARRINGTON_ROTATION_PERIOD;
-        var fractionalRotation = rotations - Math.floor(rotations);
-        var l0Degrees = 360.0 * (1.0 - fractionalRotation);
-        if (l0Degrees >= 360.0) {
-            l0Degrees -= 360.0;
-        }
-        var l0 = toRadians(l0Degrees);
+        var theta = toRadians((julianDate - JULIAN_DATE_OFFSET_1) * 360 / SIDEREAL_ROTATION_PERIOD % 360);
+        var eta = atan2(-sin(alk) * COS_I, -cos(alk));
+        var l0 = toPositiveAngle(eta - theta);
+        var meanRotations = (julianDate - CARRINGTON_ROTATION_1_START) / CARRINGTON_ROTATION_PERIOD;
+        var carringtonRotation = (int) Math.round(meanRotations - (1 - l0 / (2 * PI))) + 1;
 
         var eccentricity = 0.016708634 - 0.000042037 * t - 0.0000001267 * t * t;
         var earthSunDist = 1.000001018 * (1 - eccentricity * eccentricity) / (1 + eccentricity * cos(trueAnomaly));
         var sunApparentSizeDegrees = (959.63 / earthSunDist) / 1800;
         return new FullSolarParameters(
             new SolarParameters(
-                computeCarringtonRotationNumber(julianDate),
+                carringtonRotation,
                 b0,
                 l0,
                 p,

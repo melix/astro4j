@@ -2,6 +2,7 @@
 
 ## Nouveautés de la version 6.0.2
 
+- Correction de la longitude de Carrington (L0), qui pouvait être fausse de 3 degrés au plus selon la période de l'année.
 - Les images de chaque redshift sont maintenant enregistrées dans le même dossier que les autres images de la vidéo, au lieu d'un dossier par redshift.
 
 ## Nouveautés de la version 6.0.1
