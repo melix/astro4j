@@ -2,6 +2,8 @@
 
 ## What's New in Version 6.0.2
 
+- New "Coronal holes" annotation, which outlines the coronal holes known at the time of the observation. It is also available in scripts with `ch_overlay`.
+- Active region labels are now drawn on a dark background so they stay readable on any image, regions can be outlined, and plages without sunspots are labelled too.
 - Fixed the Carrington longitude (L0), which could be wrong by up to 3 degrees depending on the time of the year.
 - The images of the individual redshifts are now saved in the same folder as the other images of the video, instead of one folder per redshift.
 

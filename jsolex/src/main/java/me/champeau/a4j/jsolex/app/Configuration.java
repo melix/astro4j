@@ -21,6 +21,7 @@ import me.champeau.a4j.jsolex.processing.util.AnimationFormat;
 import me.champeau.a4j.jsolex.processing.util.FitsUtils;
 import me.champeau.a4j.jsolex.processing.util.ImageFormat;
 import me.champeau.a4j.utilities.TemporaryFolder;
+import me.champeau.a4j.jsolex.processing.util.SpectroSolHubClient;
 import me.champeau.a4j.jsolex.processing.util.VersionUtil;
 import me.champeau.a4j.math.opencl.OpenCLSupport;
 import me.champeau.a4j.math.tuples.IntPair;
@@ -75,7 +76,6 @@ public class Configuration {
     private static final String SPECTRUM_BROWSER_HEIGHT = "spectrum.browser.height";
     private static final String SPECTRUM_BROWSER_INSTRUMENT = "spectrum.browser.instrument";
     private static final String SPECTRUM_BROWSER_PIXEL_SIZE = "spectrum.browser.pixel.size";
-    private static final String DEFAULT_SPECTROSOLHUB_URL = "https://spectrosolhub.com";
     private static final String SUNSCAN_HOST = "sunscan.host";
 
     /**
@@ -776,7 +776,7 @@ public class Configuration {
         if (envUrl != null && !envUrl.isBlank()) {
             return envUrl;
         }
-        return DEFAULT_SPECTROSOLHUB_URL;
+        return SpectroSolHubClient.DEFAULT_URL;
     }
 
     /** Directory kind enumeration for different file types. */

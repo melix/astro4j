@@ -17,6 +17,8 @@ package me.champeau.a4j.jsolex.app.jfx;
 
 import javafx.scene.image.Image;
 import me.champeau.a4j.jsolex.processing.expr.FileCounts;
+import me.champeau.a4j.jsolex.processing.expr.impl.ActiveRegionsStyle;
+import me.champeau.a4j.jsolex.processing.expr.impl.CoronalHolesStyle;
 import me.champeau.a4j.jsolex.processing.expr.impl.ImageDraw;
 import me.champeau.a4j.jsolex.processing.expr.impl.Loader;
 import me.champeau.a4j.jsolex.processing.params.GlobeStyle;
@@ -105,8 +107,22 @@ final class OverlayRenderer {
             }
             if (state.drawActiveRegions() && ellipse != null && solarParams != null) {
                 boolean correctP = effectivePCorrected(state, kind, baseImageIsPCorrected);
-                var arColor = parseColor(state.activeRegionsColor());
-                draw.drawActiveRegionLabelsOn(g, prepared, ellipse, solarParams, correctP, arColor, state.activeRegionsBoxes());
+                var style = new ActiveRegionsStyle(
+                        parseColor(state.activeRegionsColor()),
+                        parseColor(state.activeRegionsBackgroundColor()),
+                        parseColor(state.activeRegionsBorderColor()),
+                        state.activeRegionsBoxes(),
+                        state.activeRegionsDetails());
+                draw.drawActiveRegionLabelsOn(g, prepared, ellipse, solarParams, correctP, style);
+            }
+            if (state.drawCoronalHoles() && ellipse != null && solarParams != null) {
+                boolean correctP = effectivePCorrected(state, kind, baseImageIsPCorrected);
+                var style = new CoronalHolesStyle(
+                        parseColor(state.coronalHolesTextColor()),
+                        parseColor(state.coronalHolesBackgroundColor()),
+                        parseColor(state.coronalHolesColor()),
+                        state.isCoronalHolesFilled());
+                draw.drawCoronalHolesOn(g, prepared, ellipse, solarParams, correctP, style);
             }
         } finally {
             g.dispose();
@@ -117,7 +133,8 @@ final class OverlayRenderer {
     private static boolean hasAnyOverlay(ImageOverlayState state) {
         return state.drawGlobe()
                 || state.drawProminenceScale()
-                || state.drawActiveRegions();
+                || state.drawActiveRegions()
+                || state.drawCoronalHoles();
     }
 
     private static boolean anyColorSet(ImageOverlayState state) {
@@ -126,11 +143,13 @@ final class OverlayRenderer {
                 || state.solarParamsColor() != null
                 || state.promScaleColor() != null
                 || state.activeRegionsColor() != null
+                || state.activeRegionsBackgroundColor() != null
+                || state.activeRegionsBorderColor() != null
                 || state.signatureColor() != null;
     }
 
     private static ImageWrapper prepareForColor(ImageWrapper source, ImageOverlayState state) {
-        if (anyColorSet(state) && source instanceof ImageWrapper32 mono) {
+        if ((anyColorSet(state) || state.drawCoronalHoles()) && source instanceof ImageWrapper32 mono) {
             return RGBImage.toRGB(mono);
         }
         return source;

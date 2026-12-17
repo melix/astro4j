@@ -26,7 +26,7 @@ class ActiveRegionMatcherTest extends Specification {
 
     def "projects a region at the center of the disk"() {
         given:
-        def region = new NOAAActiveRegion("4410", 0, 0, 5)
+        def region = new NOAAActiveRegion("4410", 0, 0, 5, null)
 
         when:
         def anchor = ActiveRegionMatcher.project(region, CENTER_X, CENTER_Y, RADIUS, 0, 0)
@@ -39,7 +39,7 @@ class ActiveRegionMatcherTest extends Specification {
 
     def "ignores regions on the far side of the Sun"() {
         given:
-        def region = new NOAAActiveRegion("4410", 0, 180, 5)
+        def region = new NOAAActiveRegion("4410", 0, 180, 5, null)
 
         when:
         def anchor = ActiveRegionMatcher.project(region, CENTER_X, CENTER_Y, RADIUS, 0, 0)
@@ -51,7 +51,7 @@ class ActiveRegionMatcherTest extends Specification {
     def "matches a detected region with the NOAA region at the same position"() {
         given:
         def detected = regionAt(CENTER_X, CENTER_Y, 40)
-        def noaa = new NOAAActiveRegion("4410", 0, 0, 5)
+        def noaa = new NOAAActiveRegion("4410", 0, 0, 5, null)
 
         when:
         def matches = ActiveRegionMatcher.match([detected], [noaa], CENTER_X, CENTER_Y, RADIUS, 0, 0)
@@ -63,7 +63,7 @@ class ActiveRegionMatcherTest extends Specification {
     def "does not match a detected region which is too far away"() {
         given:
         def detected = regionAt(CENTER_X + 0.5 * RADIUS, CENTER_Y, 40)
-        def noaa = new NOAAActiveRegion("4410", 0, 0, 5)
+        def noaa = new NOAAActiveRegion("4410", 0, 0, 5, null)
 
         when:
         def matches = ActiveRegionMatcher.match([detected], [noaa], CENTER_X, CENTER_Y, RADIUS, 0, 0)
@@ -76,7 +76,7 @@ class ActiveRegionMatcherTest extends Specification {
         given:
         def firstPart = regionAt(CENTER_X, CENTER_Y, 20)
         def secondPart = regionAt(CENTER_X + 0.05 * RADIUS, CENTER_Y, 20)
-        def noaa = new NOAAActiveRegion("4410", 0, 0, 5)
+        def noaa = new NOAAActiveRegion("4410", 0, 0, 5, null)
 
         when:
         def matches = ActiveRegionMatcher.match([firstPart, secondPart], [noaa], CENTER_X, CENTER_Y, RADIUS, 0, 0)
@@ -89,8 +89,8 @@ class ActiveRegionMatcherTest extends Specification {
     def "associates a detected region with the closest NOAA region"() {
         given:
         def detected = regionAt(CENTER_X, CENTER_Y, 20)
-        def closest = new NOAAActiveRegion("4410", 0, 0, 5)
-        def farther = new NOAAActiveRegion("4411", 3, 0, 5)
+        def closest = new NOAAActiveRegion("4410", 0, 0, 5, null)
+        def farther = new NOAAActiveRegion("4411", 3, 0, 5, null)
 
         when:
         def matches = ActiveRegionMatcher.match([detected], [farther, closest], CENTER_X, CENTER_Y, RADIUS, 0, 0)

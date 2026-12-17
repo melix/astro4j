@@ -2,6 +2,8 @@
 
 ## Nouveautés de la version 6.0.2
 
+- Nouvelle annotation "Trous coronaux", qui entoure les trous coronaux connus à la date de l'observation. Elle est aussi disponible dans les scripts avec `ch_overlay`.
+- Les étiquettes des régions actives sont désormais affichées sur un fond sombre pour rester lisibles sur toutes les images, les régions peuvent être entourées et les plages sans taches sont aussi indiquées.
 - Correction de la longitude de Carrington (L0), qui pouvait être fausse de 3 degrés au plus selon la période de l'année.
 - Les images de chaque redshift sont maintenant enregistrées dans le même dossier que les autres images de la vidéo, au lieu d'un dossier par redshift.
 
