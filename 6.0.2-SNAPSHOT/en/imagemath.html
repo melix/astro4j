@@ -615,6 +615,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 </li>
 <li><a href="#_drawing">Drawing</a>
 <ul class="sectlevel2">
+<li><a href="#_ch_overlay">CH_OVERLAY</a></li>
 <li><a href="#_draw_arrow">DRAW_ARROW</a></li>
 <li><a href="#_draw_circle">DRAW_CIRCLE</a></li>
 <li><a href="#_draw_earth">DRAW_EARTH</a></li>
@@ -7261,6 +7262,50 @@ result = jsolex.funcs.SHARPEN(img=img, amount=1.5)</p>
 <div class="sect1">
 <h2 id="_drawing">Drawing</h2>
 <div class="sectionbody">
+<div class="sect2">
+<h3 id="_ch_overlay">CH_OVERLAY</h3>
+<div class="paragraph">
+<p>Draws the coronal holes known at the time of the observation, outlined and filled with a translucent color. The outlines are dashed when they come from a detection which is older than the image.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 13.6363%;">
+<col style="width: 13.6363%;">
+<col style="width: 59.0909%;">
+<col style="width: 13.6365%;">
+</colgroup>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Argument</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Required?</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Description</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Default value</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>img</code></p></td>
+<td class="tableblock halign-center valign-top"><p class="tableblock"><span class="icon"><i class="fa fa-check"></i></span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Image(s)</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top" colspan="4"><div class="content"></div></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p><strong>Examples</strong></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>ch_overlay(img(0))</pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>ch_overlay(img: continuum())</pre>
+</div>
+</div>
+</div>
 <div class="sect2">
 <h3 id="_draw_arrow">DRAW_ARROW</h3>
 <div class="paragraph">
