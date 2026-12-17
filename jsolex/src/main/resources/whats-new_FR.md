@@ -1,5 +1,9 @@
 # Bienvenue dans JSol'Ex {{version}} !
 
+## Nouveautés de la version 6.0.2
+
+- Les images de chaque redshift sont maintenant enregistrées dans le même dossier que les autres images de la vidéo, au lieu d'un dossier par redshift.
+
 ## Nouveautés de la version 6.0.1
 
 - Nouvelle action "Créer un fondu enchaîné", qui crée une animation où chaque image se fond dans la suivante.
