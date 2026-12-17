@@ -85,6 +85,7 @@ final class OverlayPanel {
     private static final String ICON_EARTH = "fltfal-earth-24";
     private static final String ICON_SIGNATURE = "fltfmz-signature-24";
     private static final String ICON_ACTIVE_REGIONS = "fltfmz-my-location-24";
+    private static final String ICON_CORONAL_HOLES = "fltfal-lasso-24";
     private static final String ICON_COLORIZE = "fltfal-color-24";
     private static final List<String> FONT_WEIGHTS = List.of("THIN", "LIGHT", "NORMAL", "MEDIUM", "SEMI_BOLD", "BOLD", "BLACK");
 
@@ -118,6 +119,9 @@ final class OverlayPanel {
     private ToggleButton activeRegionsBtn;
     private Shape activeRegionsSwatch;
     private Button activeRegionsOptionsBtn;
+    private ToggleButton coronalHolesBtn;
+    private Shape coronalHolesSwatch;
+    private Button coronalHolesOptionsBtn;
     private VBox textAreasBox;
     private Button gridOptionsBtn;
     private ToggleButton signatureBtn;
@@ -543,6 +547,16 @@ final class OverlayPanel {
             activeRegionsOptionsBtn.setFocusTraversable(false);
             activeRegionsOptionsBtn.setOnAction(e -> showActiveRegionsOptions(kind));
             addRow(grid, row++, activeRegionsBtn, activeRegionsSwatch, null, activeRegionsOptionsBtn);
+
+            coronalHolesBtn = makeChip(ICON_CORONAL_HOLES, "overlay.coronal.holes",
+                    ImageOverlayState::drawCoronalHoles, ImageOverlayState::withDrawCoronalHoles);
+            coronalHolesSwatch = makeSwatch(state.coronalHolesColor(),
+                    hex -> mutate(s -> s.withCoronalHolesColor(hex)));
+            coronalHolesOptionsBtn = new Button("⋯");
+            coronalHolesOptionsBtn.getStyleClass().add("overlay-popover-mini");
+            coronalHolesOptionsBtn.setFocusTraversable(false);
+            coronalHolesOptionsBtn.setOnAction(e -> showCoronalHolesOptions(kind));
+            addRow(grid, row++, coronalHolesBtn, coronalHolesSwatch, null, coronalHolesOptionsBtn);
         }
         obsBtn = makeChip(ICON_DETAILS, "overlay.obs.details",
                 ImageOverlayState::drawObservationDetails, ImageOverlayState::withDrawObservationDetails);
@@ -684,7 +698,11 @@ final class OverlayPanel {
     }
 
     private HBox buildColorRow(String initialHex, Consumer<String> onColor) {
-        var label = new Label(message("overlay.color") + ":");
+        return buildColorRow("overlay.color", initialHex, onColor);
+    }
+
+    private HBox buildColorRow(String labelKey, String initialHex, Consumer<String> onColor) {
+        var label = new Label(message(labelKey) + ":");
         var swatch = makeSwatch(initialHex, onColor);
         var row = new HBox(8, label, swatch);
         row.setAlignment(Pos.CENTER_LEFT);
@@ -1155,22 +1173,49 @@ final class OverlayPanel {
         var boxes = new CheckBox(message("overlay.active.regions.boxes"));
         boxes.setSelected(state.activeRegionsBoxes());
         boxes.selectedProperty().addListener((o, ov, nv) -> mutate(s -> s.withActiveRegionsBoxes(nv)));
-        var content = new VBox(8, boxes);
+        var details = new CheckBox(message("overlay.active.regions.details"));
+        details.setSelected(state.activeRegionsDetails());
+        details.selectedProperty().addListener((o, ov, nv) -> mutate(s -> s.withActiveRegionsDetails(nv)));
+        var content = new VBox(8, boxes, details);
+        addPCorrectedOption(content, kind);
+        content.getChildren().addAll(
+                buildColorRow("overlay.label.text.color", state.activeRegionsColor(), hex -> mutate(s -> s.withActiveRegionsColor(hex))),
+                buildColorRow("overlay.label.background.color", state.activeRegionsBackgroundColor(), hex -> mutate(s -> s.withActiveRegionsBackgroundColor(hex))),
+                buildColorRow("overlay.label.border.color", state.activeRegionsBorderColor(), hex -> mutate(s -> s.withActiveRegionsBorderColor(hex))));
+        showOptions(content, activeRegionsOptionsBtn);
+    }
+
+    private void showCoronalHolesOptions(GeneratedImageKind kind) {
+        var fill = new CheckBox(message("overlay.coronal.holes.fill"));
+        fill.setSelected(state.isCoronalHolesFilled());
+        fill.selectedProperty().addListener((o, ov, nv) -> mutate(s -> s.withCoronalHolesFill(nv)));
+        var content = new VBox(8, fill);
+        addPCorrectedOption(content, kind);
+        content.getChildren().addAll(
+                buildColorRow("overlay.coronal.holes.color", state.coronalHolesColor(), hex -> mutate(s -> s.withCoronalHolesColor(hex))),
+                buildColorRow("overlay.label.text.color", state.coronalHolesTextColor(), hex -> mutate(s -> s.withCoronalHolesTextColor(hex))),
+                buildColorRow("overlay.label.background.color", state.coronalHolesBackgroundColor(), hex -> mutate(s -> s.withCoronalHolesBackgroundColor(hex))));
+        showOptions(content, coronalHolesOptionsBtn);
+    }
+
+    private void addPCorrectedOption(VBox content, GeneratedImageKind kind) {
         if (kind == GeneratedImageKind.IMAGE_MATH) {
             var pCorrected = new CheckBox(message("overlay.p.corrected"));
             pCorrected.setSelected(state.pCorrected());
             pCorrected.selectedProperty().addListener((o, ov, nv) -> mutate(s -> s.withPCorrected(nv)));
             content.getChildren().add(pCorrected);
         }
-        content.getChildren().add(buildColorRow(state.activeRegionsColor(), hex -> mutate(s -> s.withActiveRegionsColor(hex))));
+    }
+
+    private static void showOptions(VBox content, Button owner) {
         content.getStyleClass().add("overlay-subpopup");
         var sub = new Popup();
         sub.setAutoHide(true);
         sub.setHideOnEscape(true);
         sub.getContent().add(content);
-        var bounds = activeRegionsOptionsBtn.localToScreen(activeRegionsOptionsBtn.getBoundsInLocal());
+        var bounds = owner.localToScreen(owner.getBoundsInLocal());
         if (bounds != null) {
-            sub.show(activeRegionsOptionsBtn, bounds.getMinX(), bounds.getMaxY() + 4);
+            sub.show(owner, bounds.getMinX(), bounds.getMaxY() + 4);
         }
     }
 
@@ -1190,6 +1235,10 @@ final class OverlayPanel {
         if (activeRegionsBtn != null) {
             activeRegionsBtn.setSelected(s.drawActiveRegions());
             activeRegionsSwatch.setFill(s.activeRegionsColor() == null ? defaultSwatchFill() : parseHex(s.activeRegionsColor()));
+        }
+        if (coronalHolesBtn != null) {
+            coronalHolesBtn.setSelected(s.drawCoronalHoles());
+            coronalHolesSwatch.setFill(s.coronalHolesColor() == null ? defaultSwatchFill() : parseHex(s.coronalHolesColor()));
         }
         obsBtn.setSelected(s.drawObservationDetails());
         obsSwatch.setFill(s.obsDetailsColor() == null ? defaultSwatchFill() : parseHex(s.obsDetailsColor()));

@@ -17,6 +17,8 @@ package me.champeau.a4j.jsolex.processing.util
 
 import spock.lang.Specification
 
+import java.time.LocalDateTime
+
 class HeliographicProjectionTest extends Specification {
     private static final double CX = 500
     private static final double CY = 400
@@ -80,5 +82,55 @@ class HeliographicProjectionTest extends Specification {
     def "positions outside of the disk have no coordinates"() {
         expect:
         HeliographicProjection.toHeliographic(CX + RADIUS + 1, CY, CX, CY, RADIUS, 0, 0).empty
+    }
+
+    def "an outline on the visible side is projected point by point"() {
+        given:
+        def outline = [[-10, -10], [-10, 10], [10, 10], [10, -10]].collect { new HeliographicProjection.Coordinates(it[0], it[1]) }
+
+        when:
+        def polygon = HeliographicProjection.projectOutline(outline, CX, CY, RADIUS, Math.toRadians(15), Math.toRadians(4))
+
+        then:
+        outline.every { corner ->
+            def expected = HeliographicProjection.project(corner, CX, CY, RADIUS, Math.toRadians(15), Math.toRadians(4))
+            polygon.any { Math.hypot(it.x() - expected.x(), it.y() - expected.y()) < 1e-9 }
+        }
+        polygon.size() > outline.size()
+    }
+
+    def "an outline which goes behind the limb follows the limb"() {
+        given:
+        def outline = [[-20, 60], [-20, 120], [20, 120], [20, 60]].collect { new HeliographicProjection.Coordinates(it[0], it[1]) }
+
+        when:
+        def polygon = HeliographicProjection.projectOutline(outline, CX, CY, RADIUS, 0, 0)
+        def distances = polygon.collect { Math.hypot(it.x() - CX, it.y() - CY) }
+
+        then:
+        distances.every { it <= RADIUS + 1e-6 }
+        distances.count { Math.abs(it - RADIUS) < 1e-6 } >= 20
+        polygon.collect { it.y() }.min() < CY - RADIUS * Math.sin(Math.toRadians(19))
+        polygon.collect { it.y() }.max() > CY + RADIUS * Math.sin(Math.toRadians(19))
+        polygon.collect { it.x() }.max() > CX + RADIUS - 1
+    }
+
+    def "an outline on the far side gives nothing"() {
+        expect:
+        HeliographicProjection.projectOutline([[-10, 170], [-10, 190], [10, 190], [10, 170]].collect { new HeliographicProjection.Coordinates(it[0], it[1]) }, CX, CY, RADIUS, 0, 0).empty
+    }
+
+    def "a hole seen by SDO is placed where SDO saw it"() {
+        given: "the centroid of a coronal hole close to the disk center, in Carrington coordinates and as seen from the Earth, in arcseconds"
+        def solarParams = SolarParametersUtils.computeSolarParams(LocalDateTime.parse("2023-04-19T08:51:41"))
+        def coordinates = new HeliographicProjection.Coordinates(-4.63, 22.89 - Math.toDegrees(solarParams.l0()))
+        double radiusArcsec = 955.4
+
+        when:
+        def point = HeliographicProjection.project(coordinates, 0, 0, radiusArcsec, 0, solarParams.b0())
+
+        then:
+        Math.abs(point.x() - 97.5) < 2
+        Math.abs(-point.y() - 10.7) < 2
     }
 }

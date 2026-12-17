@@ -504,6 +504,7 @@ public abstract class AbstractImageExpressionEvaluator extends ExpressionEvaluat
             case TRANSITION -> animate.transition(arguments);
             case UNSHARP_MASK -> convolution.unsharpMask(arguments);
             case AR_OVERLAY -> imageDraw.activeRegionsOverlay(arguments);
+            case CH_OVERLAY -> imageDraw.coronalHolesOverlay(arguments);
             case VFLIP -> rotate.vflip(arguments);
             case VIDEO_DATETIME -> utilities.videoDateTime(arguments);
             case WAVELEN -> wavelenthOfImage(arguments);

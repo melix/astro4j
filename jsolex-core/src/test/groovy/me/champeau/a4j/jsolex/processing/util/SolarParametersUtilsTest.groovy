@@ -56,6 +56,36 @@ class SolarParametersUtilsTest extends Specification {
         Math.abs(b0Degrees - 3.14) < 0.1
     }
 
+    def "computes L0 as published for physical observations of the Sun"() {
+        when:
+        def l0Degrees = Math.toDegrees(SolarParametersUtils.computeSolarParams(julianDate).l0())
+
+        then:
+        Math.abs(l0Degrees - expected) < 0.05
+
+        where: "the example of Meeus, Astronomical Algorithms, and Carrington longitudes of the central meridian seen by SDO"
+        julianDate                                                                           | expected
+        2448908.50068d                                                                       | 238.63d
+        SolarParametersUtils.localDateTimeToJulianDate(LocalDateTime.of(2023, 4, 18, 20, 51, 41)) | 23.64d
+        SolarParametersUtils.localDateTimeToJulianDate(LocalDateTime.of(2023, 4, 19, 8, 51, 41))  | 17.04d
+    }
+
+    def "the Carrington rotation number changes when L0 goes back to 360 degrees"() {
+        given:
+        def start = SolarParametersUtils.localDateTimeToJulianDate(LocalDateTime.of(2023, 4, 1, 0, 0, 0))
+
+        when:
+        def params = (0..<(60 * 24)).collect { SolarParametersUtils.computeSolarParams(start + it / 24d) }
+
+        then:
+        (1..<params.size()).every { i ->
+            boolean wraps = params[i].l0() > params[i - 1].l0()
+            params[i].carringtonRotation() - params[i - 1].carringtonRotation() == (wraps ? 1 : 0)
+        }
+        params.first.carringtonRotation() == 2269
+        params.last.carringtonRotation() == 2271
+    }
+
     def "L0 decreases as time progresses within a rotation"() {
         given:
         def time1 = LocalDateTime.of(2025, 11, 12, 12, 0, 0)

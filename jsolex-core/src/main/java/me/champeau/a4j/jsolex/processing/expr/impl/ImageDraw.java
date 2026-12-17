@@ -21,7 +21,6 @@ import me.champeau.a4j.jsolex.processing.expr.FileCounts;
 import me.champeau.a4j.jsolex.processing.params.GlobeStyle;
 import me.champeau.a4j.jsolex.processing.params.ProcessParams;
 import me.champeau.a4j.jsolex.processing.sun.Broadcaster;
-import me.champeau.a4j.jsolex.processing.sun.detection.ActiveRegion;
 import me.champeau.a4j.jsolex.processing.sun.detection.ActiveRegions;
 import me.champeau.a4j.jsolex.processing.sun.workflow.PixelShift;
 import me.champeau.a4j.jsolex.processing.sun.workflow.SourceInfo;
@@ -30,7 +29,7 @@ import me.champeau.a4j.jsolex.processing.util.GeoCoordinates;
 import me.champeau.a4j.math.image.ImagePlane;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper;
 import me.champeau.a4j.jsolex.processing.util.ImageWrapper32;
-import me.champeau.a4j.jsolex.processing.util.ActiveRegionMatcher;
+import me.champeau.a4j.jsolex.processing.util.CoronalHoleDetections;
 import me.champeau.a4j.jsolex.processing.util.NOAAActiveRegion;
 import me.champeau.a4j.jsolex.processing.util.NOAARegions;
 import me.champeau.a4j.jsolex.processing.util.RGBImage;
@@ -48,8 +47,8 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.DataBufferUShort;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -891,122 +890,47 @@ public class ImageDraw extends AbstractFunctionImpl {
                 maybeDrawSunspots, correctAngleP, style, drawProminenceScale, DEFAULT_LINE_THICKNESS, prominenceScaleAngleDegrees);
     }
 
-    private static void drawActiveRegionsLabels(
-            List<ActiveRegion> detectedRegions,
-            double angleP,
-            double b0,
-            Graphics2D g,
-            double radius,
-            List<NOAAActiveRegion> regions,
-            double centerX,
-            double centerY,
-            boolean rotateLabels,
-            Color overrideColor,
-            boolean drawBoxes) {
-        autoScaleFont(g, 2.0d, radius);
-        // Same guard as the globe grid: when the image is already P-corrected the disk is upright,
-        // so the active regions must be projected without applying the P angle. This only affects
-        // the position of the regions; labels are always drawn upright.
-        double effectiveP = rotateLabels ? 0.0 : angleP;
-        var baseFont = g.getFont();
-        var fm = g.getFontMetrics();
-        int labelHeight = fm.getHeight();
-        var pxPerDeg = radius * Math.PI / 180.0;
-
-        var layouts = new ArrayList<ArLabelLayout>();
-        for (var activeRegion : regions) {
-            var regionId = activeRegion.id();
-            var anchor = ActiveRegionMatcher.project(activeRegion, centerX, centerY, radius, effectiveP, b0).orElse(null);
-            if (anchor == null) {
-                continue;
-            }
-            double anchorX = anchor.x();
-            double anchorY = anchor.y();
-            boolean detected = detectedRegions.stream()
-                    .anyMatch(s -> ActiveRegionMatcher.matches(s, anchor, radius));
-            double boxHalf = drawBoxes
-                    ? Math.max(3, activeRegion.extentDeg() > 0 ? activeRegion.extentDeg() : 5) * pxPerDeg / 2
-                    : 0;
-            int textWidth = fm.stringWidth(regionId);
-            double labelX;
-            double labelY;
-            if (drawBoxes) {
-                labelX = anchorX;
-                labelY = anchorY - boxHalf - PROMS_CIRCLES;
-            } else {
-                labelX = anchorX + PROMS_CIRCLES + textWidth / 2.0;
-                labelY = anchorY;
-            }
-            layouts.add(new ArLabelLayout(anchorX, anchorY, boxHalf, detected, regionId, textWidth, labelX, labelY));
-        }
-
-        // Resolve label overlaps by nudging colliding labels vertically.
-        for (int pass = 0; pass < 10; pass++) {
-            boolean moved = false;
-            for (int a = 0; a < layouts.size(); a++) {
-                for (int b2 = a + 1; b2 < layouts.size(); b2++) {
-                    var la = layouts.get(a);
-                    var lb = layouts.get(b2);
-                    boolean overlapX = Math.abs(la.labelX - lb.labelX) < (la.textWidth + lb.textWidth) / 2.0 + 4;
-                    boolean overlapY = Math.abs(la.labelY - lb.labelY) < labelHeight;
-                    if (overlapX && overlapY) {
-                        if (la.labelY > lb.labelY) {
-                            la.labelY = lb.labelY + labelHeight;
-                        } else {
-                            lb.labelY = la.labelY + labelHeight;
-                        }
-                        moved = true;
-                    }
-                }
-            }
-            if (!moved) {
-                break;
-            }
-        }
-
-        float boxStroke = Math.max(1f, (float) (radius / 400d));
-        for (var l : layouts) {
-            var color = l.detected
-                    ? (overrideColor != null ? overrideColor : Color.BLUE)
-                    : (overrideColor != null ? overrideColor : Color.RED);
-            g.setColor(color);
-            if (drawBoxes) {
-                int boxHalf = (int) round(l.boxHalf);
-                var savedStroke = g.getStroke();
-                g.setStroke(new BasicStroke(boxStroke));
-                g.drawRect((int) round(l.anchorX - boxHalf), (int) round(l.anchorY - boxHalf), 2 * boxHalf, 2 * boxHalf);
-                double naturalLabelY = l.anchorY - l.boxHalf - PROMS_CIRCLES;
-                if (Math.abs(l.labelY - naturalLabelY) > labelHeight) {
-                    g.setStroke(new BasicStroke(Math.max(0.5f, boxStroke / 2f)));
-                    g.drawLine((int) round(l.anchorX), (int) round(l.anchorY - l.boxHalf), (int) round(l.labelX), (int) round(l.labelY));
-                }
-                g.setStroke(savedStroke);
-            }
-            g.setFont(l.detected ? baseFont.deriveFont(Font.BOLD) : baseFont.deriveFont(Font.PLAIN));
-            g.drawString(l.text, (int) round(l.labelX - l.textWidth / 2.0), (int) round(l.labelY));
-        }
+    private static void drawActiveRegionsLabels(Graphics2D g,
+                                                ImageWrapper image,
+                                                Ellipse ellipse,
+                                                double angleP,
+                                                double b0,
+                                                List<NOAAActiveRegion> regions,
+                                                ActiveRegionsStyle style) {
+        var detectedRegions = image.findMetadata(ActiveRegions.class).map(ActiveRegions::regionList).orElse(List.of());
+        ActiveRegionOverlay.draw(g, diskGeometry(image, ellipse, angleP, b0), detectedRegions, regions, style);
     }
 
-    private static final class ArLabelLayout {
-        final double anchorX;
-        final double anchorY;
-        final double boxHalf;
-        final boolean detected;
-        final String text;
-        final int textWidth;
-        double labelX;
-        double labelY;
+    private static DiskGeometry diskGeometry(ImageWrapper image, Ellipse ellipse, double angleP, double b0) {
+        double radius = (ellipse.semiAxis().a() + ellipse.semiAxis().b()) / 2d;
+        return new DiskGeometry(image.width(), image.height(), ellipse.center().a(), ellipse.center().b(), radius, angleP, b0);
+    }
 
-        ArLabelLayout(double anchorX, double anchorY, double boxHalf, boolean detected, String text, int textWidth, double labelX, double labelY) {
-            this.anchorX = anchorX;
-            this.anchorY = anchorY;
-            this.boxHalf = boxHalf;
-            this.detected = detected;
-            this.text = text;
-            this.textWidth = textWidth;
-            this.labelX = labelX;
-            this.labelY = labelY;
-        }
+    private static void drawCoronalHoles(Graphics2D g,
+                                         ImageWrapper image,
+                                         Ellipse ellipse,
+                                         double angleP,
+                                         SolarParameters solarParams,
+                                         ZonedDateTime date,
+                                         CoronalHolesStyle style,
+                                         Broadcaster broadcaster) {
+        CoronalHoleDetections.findDetection(date, broadcaster).ifPresent(detection ->
+                CoronalHoleOverlay.draw(g,
+                        diskGeometry(image, ellipse, angleP, solarParams.b0()),
+                        solarParams.l0(),
+                        detection.holes(),
+                        !detection.covers(date.toInstant()),
+                        style));
+    }
+
+    public void drawCoronalHolesOn(Graphics2D g,
+                                   ImageWrapper image,
+                                   Ellipse ellipse,
+                                   SolarParameters solarParams,
+                                   boolean correctAngleP,
+                                   CoronalHolesStyle style) {
+        findProcessParams(image).ifPresent(processParams ->
+                drawCoronalHoles(g, image, ellipse, correctAngleP ? 0 : solarParams.p(), solarParams, processParams.observationDetails().date(), style, broadcaster));
     }
 
     public void drawActiveRegionLabelsOn(Graphics2D g,
@@ -1014,8 +938,7 @@ public class ImageDraw extends AbstractFunctionImpl {
                                          Ellipse ellipse,
                                          SolarParameters solarParams,
                                          boolean correctAngleP,
-                                         Color color,
-                                         boolean drawBoxes) {
+                                         ActiveRegionsStyle style) {
         var processParams = findProcessParams(image).orElse(null);
         if (processParams == null) {
             return;
@@ -1025,11 +948,7 @@ public class ImageDraw extends AbstractFunctionImpl {
         if (regions.isEmpty()) {
             return;
         }
-        double centerX = ellipse.center().a();
-        double centerY = ellipse.center().b();
-        double radius = (ellipse.semiAxis().a() + ellipse.semiAxis().b()) / 2d;
-        var detectedRegions = image.findMetadata(ActiveRegions.class).map(ActiveRegions::regionList).orElse(List.of());
-        drawActiveRegionsLabels(detectedRegions, solarParams.p(), solarParams.b0(), g, radius, regions, centerX, centerY, correctAngleP, color, drawBoxes);
+        drawActiveRegionsLabels(g, image, ellipse, correctAngleP ? 0 : solarParams.p(), solarParams.b0(), regions, style);
     }
 
     private static void autoScaleFont(Graphics2D g, double radius, double factor) {
@@ -1287,13 +1206,6 @@ public class ImageDraw extends AbstractFunctionImpl {
                 g.drawString("E", (int) (centerX - 1.12 * radius), (int) (centerY + fs));
             }
             g.setFont(font);
-            var processParams = findProcessParams(image);
-            var detectedRegions = image.findMetadata(ActiveRegions.class).map(ActiveRegions::regionList).orElse(List.of());
-            if (maybeDrawSunspots && processParams.isPresent() && !detectedRegions.isEmpty()) {
-                var date = processParams.get().observationDetails().date();
-                var regions = NOAARegions.findActiveRegions(date, broadcaster);
-                drawActiveRegionsLabels(detectedRegions, angleP, b0, g, radius, regions, centerX, centerY, correctAngleP, null, false);
-            }
             if (drawProminenceScale) {
                 drawProminenceDistanceScale(g, centerX, centerY, radius, Math.toRadians(prominenceScaleAngleDegrees), PROMS_CIRCLES, PROMINENCE_SCALE_STEP_KM, lineThickness);
             }
@@ -1302,6 +1214,12 @@ public class ImageDraw extends AbstractFunctionImpl {
             g.setFont(savedFont);
             g.setStroke(savedStroke);
             g.setTransform(savedTransform);
+        }
+        var processParams = findProcessParams(image);
+        var hasDetectedRegions = image.findMetadata(ActiveRegions.class).map(regions -> !regions.regionList().isEmpty()).orElse(false);
+        if (maybeDrawSunspots && processParams.isPresent() && hasDetectedRegions) {
+            var regions = NOAARegions.findActiveRegions(processParams.get().observationDetails().date(), broadcaster);
+            drawActiveRegionsLabels(g, image, ellipse, correctAngleP ? 0 : angleP, b0, regions, ActiveRegionsStyle.DEFAULT);
         }
     }
 
@@ -1459,6 +1377,27 @@ public class ImageDraw extends AbstractFunctionImpl {
         return arg;
     }
 
+    public Object coronalHolesOverlay(Map<String, Object> arguments) {
+        BuiltinFunction.CH_OVERLAY.validateArgs(arguments);
+        var arg = arguments.get("img");
+        if (arg instanceof List<?>) {
+            return expandToImageList("ch_overlay", "img", arguments, this::coronalHolesOverlay);
+        }
+        if (arg instanceof ImageWrapper wrapper) {
+            var processParams = wrapper.findMetadata(ProcessParams.class).orElse(null);
+            var solarParams = wrapper.findMetadata(SolarParameters.class).orElse(null);
+            var ellipse = wrapper.findMetadata(Ellipse.class).orElse(null);
+            if (processParams != null && solarParams != null && ellipse != null) {
+                var angleP = processParams.geometryParams().isAutocorrectAngleP() ? 0 : solarParams.p();
+                var date = processParams.observationDetails().date();
+                var colored = wrapper instanceof ImageWrapper32 mono ? RGBImage.toRGB(mono) : wrapper;
+                return drawOnImage(colored, (g, image) ->
+                        drawCoronalHoles(g, image, ellipse, angleP, solarParams, date, CoronalHolesStyle.DEFAULT, broadcaster));
+            }
+        }
+        return arg;
+    }
+
     public static RGBImage drawActiveRegions(RGBImage rgb, ActiveRegions activeRegions, boolean fillRegions, boolean showLabels, Broadcaster broadcaster) {
         var width = rgb.width();
         var height = rgb.height();
@@ -1473,13 +1412,9 @@ public class ImageDraw extends AbstractFunctionImpl {
                     var angleP = solarParams.p();
                     var b0 = solarParams.b0();
                     rgb.findMetadata(Ellipse.class).ifPresent(ellipse -> {
-                        double centerX = ellipse.center().a();
-                        double centerY = ellipse.center().b();
-                        double radius = (ellipse.semiAxis().a() + ellipse.semiAxis().b()) / 2d;
-                        var detectedActiveRegions = activeRegions.regionList();
-                        result.set((RGBImage) drawOnImage(rgb, (g, image) -> {
-                            drawActiveRegionsLabels(detectedActiveRegions, angleP, b0, g, radius, NOAARegions.findActiveRegions(date, broadcaster), centerX, centerY, processParams.geometryParams().isAutocorrectAngleP(), null, false);
-                        }));
+                        var effectiveP = processParams.geometryParams().isAutocorrectAngleP() ? 0 : angleP;
+                        result.set((RGBImage) drawOnImage(rgb, (g, image) ->
+                                drawActiveRegionsLabels(g, image, ellipse, effectiveP, b0, NOAARegions.findActiveRegions(date, broadcaster), ActiveRegionsStyle.DEFAULT)));
                     });
                 });
             });

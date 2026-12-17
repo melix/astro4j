@@ -16,6 +16,8 @@
 package me.champeau.a4j.jsolex.processing.util;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import me.champeau.a4j.jsolex.processing.util.spectrosolhub.CoronalHolesResponse;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.CreateSessionRequest;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.ImageResponse;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.InitiateUploadRequest;
@@ -23,6 +25,7 @@ import me.champeau.a4j.jsolex.processing.util.spectrosolhub.InitiateUploadRespon
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.LiveSessionResponse;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.QuotaResponse;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.SessionResponse;
+import me.champeau.a4j.jsolex.processing.util.spectrosolhub.SolarRegionsResponse;
 import me.champeau.a4j.jsolex.processing.util.spectrosolhub.SpectroSolHubException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +38,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -43,6 +48,10 @@ public class SpectroSolHubClient {
     private static final Logger LOGGER = LoggerFactory.getLogger(SpectroSolHubClient.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String USER_AGENT = "JSolEx/" + VersionUtil.getVersion();
+    private static final Duration PUBLIC_DATA_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration PUBLIC_DATA_TIMEOUT = Duration.ofSeconds(10);
+    public static final String DEFAULT_URL = "https://spectrosolhub.com";
+    public static final String URL_PROPERTY = "jsolex.spectrosolhub.url";
 
     private final HttpClient httpClient;
     private final Gson gson;
@@ -50,7 +59,7 @@ public class SpectroSolHubClient {
     private final String token;
 
     public SpectroSolHubClient(String baseUrl, String token) {
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.baseUrl = withoutTrailingSlash(baseUrl);
         this.token = token;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
@@ -58,8 +67,67 @@ public class SpectroSolHubClient {
         this.gson = new Gson();
     }
 
+    private static String withoutTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /**
+     * Fetches the solar regions known at a given instant. This is public data, served without authentication,
+     * from the official SpectroSolHub address unless the {@value #URL_PROPERTY} system property names another one.
+     *
+     * @param at the instant for which regions are requested
+     * @return the answer of the server
+     * @throws SpectroSolHubException if the server cannot be reached or does not answer as expected
+     */
+    public static SolarRegionsResponse fetchSolarRegions(Instant at) throws SpectroSolHubException {
+        return fetchPublicData("/api/solar/regions", at, SolarRegionsResponse.class);
+    }
+
+    /**
+     * Fetches the coronal holes known at a given instant. This is public data, served without authentication,
+     * from the official SpectroSolHub address unless the {@value #URL_PROPERTY} system property names another one.
+     *
+     * @param at the instant for which coronal holes are requested
+     * @return the answer of the server
+     * @throws SpectroSolHubException if the server cannot be reached or does not answer as expected
+     */
+    public static CoronalHolesResponse fetchCoronalHoles(Instant at) throws SpectroSolHubException {
+        return fetchPublicData("/api/solar/coronal-holes", at, CoronalHolesResponse.class);
+    }
+
+    private static <T> T fetchPublicData(String path, Instant at, Class<T> responseType) throws SpectroSolHubException {
+        var url = withoutTrailingSlash(System.getProperty(URL_PROPERTY, DEFAULT_URL));
+        var httpClient = HttpClient.newBuilder()
+                .connectTimeout(PUBLIC_DATA_CONNECT_TIMEOUT)
+                .build();
+        var request = HttpRequest.newBuilder()
+                .uri(URI.create(url + path + "?at=" + at.truncatedTo(ChronoUnit.SECONDS)))
+                .timeout(PUBLIC_DATA_TIMEOUT)
+                .header("User-Agent", USER_AGENT)
+                .GET()
+                .build();
+        try {
+            var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new SpectroSolHubException(response.statusCode(), "HTTP " + response.statusCode());
+            }
+            var data = new Gson().fromJson(response.body(), responseType);
+            if (data == null) {
+                throw new SpectroSolHubException(response.statusCode(), "Empty answer");
+            }
+            return data;
+        } catch (JsonParseException e) {
+            throw new SpectroSolHubException("Unexpected answer from SpectroSolHub", e);
+        } catch (IOException e) {
+            throw new SpectroSolHubException("Failed to connect to SpectroSolHub", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SpectroSolHubException("Connection interrupted", e);
+        }
+    }
+
     public static String login(String baseUrl, String username, String password, String tokenName, String totpCode) throws SpectroSolHubException {
-        var normalizedUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        var normalizedUrl = withoutTrailingSlash(baseUrl);
         var httpClient = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
                 .build();

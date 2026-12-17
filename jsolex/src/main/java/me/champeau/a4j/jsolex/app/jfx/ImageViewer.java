@@ -1890,16 +1890,7 @@ public class ImageViewer implements WithRootNode {
     }
 
     public boolean hasActiveOverlays() {
-        return overlays != null
-                && (overlays.drawGlobe()
-                || overlays.drawObservationDetails()
-                || overlays.drawSolarParameters()
-                || overlays.drawEarth()
-                || overlays.drawProminenceScale()
-                || overlays.drawActiveRegions()
-                || overlays.drawSignature()
-                || overlays.isColorizeActive()
-                || !overlays.textAreas().isEmpty());
+        return overlays != null && overlays.hasActiveAnnotations();
     }
 
     private ImageWrapper applyOverlaysToStretchedImage() {

@@ -1,0 +1,11 @@
+name: CH_OVERLAY
+category: DRAW
+description:
+  fr: "Dessine les trous coronaux connus à la date de l'observation, entourés et remplis d'une couleur translucide. Les contours sont en pointillés lorsqu'ils proviennent d'une détection plus ancienne que l'image."
+  en: "Draws the coronal holes known at the time of the observation, outlined and filled with a translucent color. The outlines are dashed when they come from a detection which is older than the image."
+arguments:
+  - name: img
+    description: Image(s)
+examples:
+  - "ch_overlay(img(0))"
+  - "ch_overlay(img: continuum())"

@@ -17,6 +17,8 @@ package me.champeau.a4j.jsolex.processing.util;
 
 import me.champeau.a4j.math.Point2D;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -27,6 +29,8 @@ import java.util.Optional;
  * of the processing parameters and the one used by the overlays.
  */
 public final class HeliographicProjection {
+    private static final double OUTLINE_STEP = Math.toRadians(2);
+
     private HeliographicProjection() {
     }
 
@@ -131,6 +135,71 @@ public final class HeliographicProjection {
         return Math.sqrt(1 - r2);
     }
 
+    /**
+     * Returns the visible part of a closed outline drawn on the Sun, as a polygon on the image.
+     * Consecutive points of the outline are joined by the shortest path on the sphere. The part
+     * of the outline which is on the far side of the Sun is replaced with the limb, following
+     * the shortest way between the place where the outline leaves the visible side and the
+     * place where it comes back.
+     *
+     * @param outline the heliographic coordinates of the points of the outline
+     * @param centerX the x coordinate of the disk center
+     * @param centerY the y coordinate of the disk center
+     * @param radius the radius of the solar disk, in pixels
+     * @param angleP the P angle, in radians, or 0 if the image is already P-corrected
+     * @param b0 the B0 angle, in radians
+     * @return the vertices of the polygon, which is empty if the outline is entirely on the far side
+     */
+    public static List<Point2D> projectOutline(List<Coordinates> outline, double centerX, double centerY, double radius,
+                                               double angleP, double b0) {
+        var path = subdivide(outline.stream().map(coordinates -> toImageFrame(coordinates, b0, angleP)).toList());
+        int start = -1;
+        for (int i = 0; i < path.size() && start < 0; i++) {
+            if (path.get(i).z() >= 0) {
+                start = i;
+            }
+        }
+        if (start < 0) {
+            return List.of();
+        }
+        var visible = new ArrayList<Vector>();
+        Vector exit = null;
+        for (int i = 0; i < path.size(); i++) {
+            var current = path.get((start + i) % path.size());
+            var next = path.get((start + i + 1) % path.size());
+            if (current.z() >= 0) {
+                visible.add(current);
+            }
+            if ((current.z() >= 0) != (next.z() >= 0)) {
+                var crossing = current.limbCrossing(next);
+                if (exit != null) {
+                    visible.addAll(exit.limbArcTo(crossing));
+                    exit = null;
+                } else {
+                    exit = crossing;
+                }
+                visible.add(crossing);
+            }
+        }
+        return visible.stream()
+                .map(v -> new Point2D(centerX + v.x() * radius, centerY + v.y() * radius))
+                .toList();
+    }
+
+    private static List<Vector> subdivide(List<Vector> vertices) {
+        var path = new ArrayList<Vector>();
+        for (int i = 0; i < vertices.size(); i++) {
+            var from = vertices.get(i);
+            var to = vertices.get((i + 1) % vertices.size());
+            double angle = from.angleTo(to);
+            int steps = (int) Math.ceil(angle / OUTLINE_STEP);
+            for (int step = 0; step < steps; step++) {
+                path.add(from.towards(to, angle, (double) step / steps));
+            }
+        }
+        return path;
+    }
+
     private static Vector toImageFrame(Coordinates coordinates, double b0, double angleP) {
         var latitude = Math.toRadians(coordinates.latitude());
         var longitude = Math.toRadians(coordinates.longitude());
@@ -146,6 +215,45 @@ public final class HeliographicProjection {
 
         Vector rotateZ(double angle) {
             return new Vector(Math.cos(angle) * x - Math.sin(angle) * y, Math.sin(angle) * x + Math.cos(angle) * y, z);
+        }
+
+        double angleTo(Vector other) {
+            return Math.acos(Math.clamp(x * other.x + y * other.y + z * other.z, -1, 1));
+        }
+
+        Vector towards(Vector other, double angle, double fraction) {
+            double sin = Math.sin(angle);
+            if (sin < 1e-9) {
+                return this;
+            }
+            double a = Math.sin((1 - fraction) * angle) / sin;
+            double b = Math.sin(fraction * angle) / sin;
+            return new Vector(a * x + b * other.x, a * y + b * other.y, a * z + b * other.z);
+        }
+
+        Vector limbCrossing(Vector other) {
+            double fraction = z / (z - other.z);
+            double cx = x + fraction * (other.x - x);
+            double cy = y + fraction * (other.y - y);
+            double norm = Math.hypot(cx, cy);
+            return new Vector(cx / norm, cy / norm, 0);
+        }
+
+        List<Vector> limbArcTo(Vector other) {
+            double from = Math.atan2(y, x);
+            double sweep = Math.atan2(other.y, other.x) - from;
+            if (sweep > Math.PI) {
+                sweep -= 2 * Math.PI;
+            } else if (sweep < -Math.PI) {
+                sweep += 2 * Math.PI;
+            }
+            int steps = (int) Math.ceil(Math.abs(sweep) / OUTLINE_STEP);
+            var arc = new ArrayList<Vector>();
+            for (int step = 1; step < steps; step++) {
+                double angle = from + sweep * step / steps;
+                arc.add(new Vector(Math.cos(angle), Math.sin(angle), 0));
+            }
+            return arc;
         }
     }
 }
